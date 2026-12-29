@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import PhoneAgent, { type ActionRequest } from '../modules/phone-agent';
-import { Body, Button, ErrorText, Field, messageOf, Section, styles } from './ui';
+import { Button, ErrorText, Field, messageOf, Section, styles, Txt } from './ui';
 
 const DELAY = 5;
 
@@ -35,18 +35,18 @@ export function DebugTools() {
   return (
     <>
       <Section title="Ojos">
-        <Body>Toca el botón y abre el Reloj. A los {DELAY} segundos leo lo que haya en pantalla; luego vuelve aquí.</Body>
+        <Txt>Toca el botón y abre el Reloj. A los {DELAY} segundos leo lo que haya en pantalla; luego vuelve aquí.</Txt>
         <Button title={busy ? 'Esperando…' : `Leer en ${DELAY} segundos`} disabled={busy} onPress={read} />
         <ErrorText>{error}</ErrorText>
         {screenText !== null && (
-          <Body selectable style={styles.mono}>
+          <Txt selectable style={styles.mono}>
             {screenText}
-          </Body>
+          </Txt>
         )}
       </Section>
 
       <Section title="Manos">
-        <Body>Usa un número de la lista. Toca el botón y vuelve a la misma pantalla antes de {DELAY} segundos.</Body>
+        <Txt>Usa un número de la lista. Toca el botón y vuelve a la misma pantalla antes de {DELAY} segundos.</Txt>
         <Field
           accessibilityLabel="Número del elemento"
           keyboardType="number-pad"
@@ -75,7 +75,7 @@ export function DebugTools() {
           disabled={busy}
           onPress={() => act({ tool: 'scroll', direction: 'down' })}
         />
-        {result !== null && <Body>{result}</Body>}
+        {result !== null && <Txt>{result}</Txt>}
       </Section>
     </>
   );

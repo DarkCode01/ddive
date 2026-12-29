@@ -22,3 +22,11 @@ dependencies {
   testImplementation 'org.json:json:20240303'
   testImplementation 'junit:junit:4.13.2'
 }
+
+// El escaparate muestra cada pantalla en un emulador para fotografiarla. Solo entra si se pide con -Pescaparate.
+if (project.hasProperty('escaparate')) {
+  android.sourceSets.release {
+    java.srcDir 'src/escaparate/java'
+    manifest.srcFile 'src/escaparate/AndroidManifest.xml'
+  }
+}

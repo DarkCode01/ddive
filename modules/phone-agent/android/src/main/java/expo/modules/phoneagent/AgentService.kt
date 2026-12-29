@@ -16,14 +16,14 @@ import kotlin.concurrent.thread
  */
 class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   // `by lazy` crea el valor la primera vez que se usa.
-  private val reader by lazy { ScreenReader(this) }
+  internal val reader by lazy { ScreenReader(this) }
   private val hands by lazy { Hands(this, frontPackage = { reader.frontPackage() }, stopped = { stopped }, around = ::ownGesture) }
 
   private val camera by lazy { Camera(this) }
   private val speaker = lazy { Speaker(this) }
 
-  private val overlay by lazy { Overlay(this, this) }
-  private val launcher by lazy { Launcher(this) { startTask(it) } }
+  internal val overlay by lazy { Overlay(this, this) }
+  internal val launcher by lazy { Launcher(this) { startTask(it) } }
 
   // Con el teléfono bloqueado no hay botón: aparecería encima del bloqueo. Al apagar la pantalla se quita
   // siempre, porque Android puede tardar unos segundos en bloquear.
@@ -36,6 +36,11 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   // true mientras hay una tarea o una prueba, para que el botón no estorbe.
   @Volatile
   private var busy = false
+
+  // Los campos de esa lectura, para que la barra no los tape.
+  @Volatile
+  internal var writingRow = emptyList<Bounds>()
+    private set
 
   // La última lectura: los números de una acción se refieren a ella.
   private var snapshot: ScreenReader.Snapshot? = null
@@ -83,6 +88,11 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   /** Android avisa aquí cada vez que cambia algo en pantalla. */
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (event?.packageName?.toString() != packageName) lastChange = SystemClock.uptimeMillis()
+    // Se abrió o se cerró una ventana, por ejemplo el teclado.
+    if (event?.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+      launcher.keyboardAt(reader.keyboardTop())
+      if (busy) overlay.arrange(room())
+    }
   }
 
   override fun onInterrupt() {}
@@ -111,16 +121,27 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
 
   override fun rest() = Thread.sleep(300)
 
-  override fun pointAt(place: Bounds) = overlay.pointAt(place, speed.pointerMs)
+  /** Aparta la barra si está en medio, y desliza la gota hasta ahí. */
+  override fun pointAt(place: Bounds) {
+    overlay.arrange(room(target = place))
+    overlay.pointAt(place, speed.pointerMs)
+  }
+
+  private fun room(target: Bounds? = null): Room {
+    val edges = Pieces(this).edges()
+    val bottom = minOf(edges.bottom, reader.keyboardTop() ?: edges.bottom)
+    return Room(edges.top, bottom, writingRow, target)
+  }
 
   override fun onStop() = stop()
 
   /** Tocaste la barra: espera mientras escribes o dictas el cambio, y al cerrar la tarjeta sigue solo. */
   override fun onSteer() {
     if (brain == null || !control.openCorrection()) return
-    overlay.showStatus("Te espero")
-    launcher.steer(onChange = control::correct) {
+    overlay.coverBar(true)
+    launcher.steer(onChange = control::correct, onStop = ::stop) {
       control.closeCorrection()
+      overlay.coverBar(false)
       if (brain != null && !stopped) overlay.showStatus("Sigo")
     }
   }
@@ -141,11 +162,15 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
     brain?.let { thread { it.cancel() } }
   }
 
-  /** Corre la tarea en su propio hilo, con lo elegido en Ajustes. Lo que va pasando queda en Runs. */
-  fun startTask(task: String) {
+  /**
+   * Corre la tarea en su propio hilo, con lo elegido en Ajustes. Lo que va pasando queda en Runs.
+   * `remember` la deja entre las últimas, para repetirla.
+   */
+  fun startTask(task: String, remember: Boolean = true) {
     val request = Store(this).let { TaskRequest.of(task, it.get("ui.model"), it.get("ui.options")) }
     val key = KeyVault(this).read() ?: throw IllegalStateException("Falta tu llave de OpenRouter, en Ajustes.")
     if (!Runs.start(request.task, request.model)) throw IllegalStateException("Hay una tarea en curso, o Ddive se está actualizando.")
+    if (remember) Store(this).remember(request.task)
     begin("Empezando")
     speed = request.speed
     thread(name = "agente") {
@@ -173,41 +198,58 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   }
 
   override fun choose(question: String, options: List<String>): String? =
-    overlay.ask("Necesito saber algo", question, options) { stopped || paused }?.let { options[it] }
+    overlay.ask(Card(question, options.map { Option(it) })) { stopped || paused }?.let { options[it] }
 
   override fun askPermission(what: String, reason: String): Permission {
-    val options = listOf("Sí, en toda esta tarea", "Solo esta vez", "No")
-    return when (askThenWait("¿Puedo hacer esto?", "$what: $reason.", options)) {
+    val options = listOf(Option("Sí, en toda esta tarea", Option.Look.MAIN), Option("Solo esta vez"), Option("No"))
+    return when (askThenWait(Card(asQuestion(what), options, detail = asSentence(reason)))) {
       0 -> Permission.TASK
       1 -> Permission.ONCE
       else -> Permission.NO
     }
   }
 
-  override fun confirm(what: String, reason: String): Boolean =
-    askThenWait("¿Lo hago?", "$what: $reason.", listOf("Sí, hazlo", "No")) == 0
-
-  override fun confirmSend(send: Send, warning: String?): Boolean {
-    val to = if (send.to.isEmpty()) "No sé a quién va: revisa el chat." else "En «${send.to}»:"
-    val text = listOfNotNull(warning, to, quoted(send.text)).joinToString("\n")
-    return askThenWait("¿Envío este mensaje?", text, listOf("Enviar", "No")) == 0
+  override fun confirm(what: String, reason: String): Boolean {
+    val erases = Gate.erases(what)
+    val options =
+      if (erases) listOf(Option("No, déjalo"), Option("Sí, bórralo", Option.Look.DANGER))
+      else listOf(Option("No"), Option("Sí, hazlo", Option.Look.DANGER))
+    val icon = if (erases) R.drawable.ddive_trash else R.drawable.ddive_alert
+    val detail = asSentence(reason) + " Quizá no se pueda deshacer."
+    return askThenWait(Card(asQuestion(what), options, detail, icon = icon)) == 1
   }
 
-  override fun reviewSend(send: Send): Boolean =
-    askThenWait("Enviando en «${send.to}»", quoted(send.text), listOf("Enviar ya", "No enviar"), seconds = 4, countdown = true) == 0
+  override fun confirmSend(send: Send, warning: String?): Boolean {
+    val detail = listOfNotNull(warning, "Revisa el chat antes de enviarlo.".takeIf { send.to.isEmpty() }, lengthOf(send.text))
+    val options = listOf(Option("No enviar"), Option("Enviar", Option.Look.MAIN))
+    val card = Card(receiverOf(send), options, detail.joinToString(" ").ifEmpty { null }, message = shorten(send.text))
+    return askThenWait(card) == 1
+  }
 
-  /** Un texto muy largo empujaría los botones fuera de la pantalla. */
-  private fun quoted(text: String) =
-    if (text.length <= 400) "«$text»" else "«${text.take(400)}…» Son ${text.length} letras: revisa el resto en el chat."
+  override fun reviewSend(send: Send): Boolean {
+    val options = listOf(Option("No enviar"), Option("Enviar ya", Option.Look.MAIN))
+    return askThenWait(Card(receiverOf(send), options, lengthOf(send.text), shorten(send.text), countdown = 4)) == 1
+  }
 
-  private fun askThenWait(
-    title: String,
-    text: String,
-    options: List<String>,
-    seconds: Int = 60,
-    countdown: Boolean = false
-  ): Int? {
-    val answer = overlay.ask(title, text, options, seconds, countdown) { stopped || paused }
+  /** De "Tocar "Eliminar"" a "¿Puedo tocar “Eliminar”?". */
+  private fun asQuestion(what: String) =
+    "¿Puedo ${what.replaceFirstChar { it.lowercase() }.replace(Regex("\"([^\"]*)\""), "“$1”")}?"
+
+  private fun asSentence(reason: String) = reason.replaceFirstChar { it.uppercase() }.trimEnd('.') + "."
+
+  private fun receiverOf(send: Send): String {
+    val app = snapshot?.screen?.appName.orEmpty()
+    return if (send.to.isEmpty()) "No sé a quién va" else "Para ${send.to}" + if (app.isEmpty()) "" else ", en $app"
+  }
+
+  // Un texto muy largo empujaría los botones fuera de la pantalla.
+  private fun shorten(text: String) = if (text.length <= MAX_SHOWN) text else "${text.take(MAX_SHOWN)}…"
+
+  private fun lengthOf(text: String): String? =
+    if (text.length <= MAX_SHOWN) null else "Son ${text.length} letras: lee el resto en el chat."
+
+  private fun askThenWait(card: Card): Int? {
+    val answer = overlay.ask(card) { stopped || paused }
     // La tarjeta tarda un momento en irse, y un gesto no debe caer sobre ella.
     Thread.sleep(300)
     return answer
@@ -216,7 +258,10 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   /** null si el teléfono está bloqueado o no hay una app al frente. */
   override fun read(): Screen? {
     snapshot = if (locked) null else reader.read()
-    return snapshot?.screen
+    val screen = snapshot?.screen
+    writingRow = screen?.writingRow().orEmpty()
+    if (busy) overlay.arrange(room())
+    return screen
   }
 
   override fun capture(): Picture? = snapshot?.let { camera.capture(it.windowId, it.window) }
@@ -233,6 +278,8 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   }
 
   companion object {
+    private const val MAX_SHOWN = 400
+
     /** El servicio conectado, o null si no está activado. Android decide cuándo crearlo. */
     @Volatile
     var instance: AgentService? = null

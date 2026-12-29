@@ -1,25 +1,24 @@
 package expo.modules.phoneagent
 
 import android.accessibilityservice.AccessibilityService
-import android.graphics.Color
-import android.graphics.PixelFormat
+import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
 
 /**
- * El puntero que muestra dónde va a tocar. Vive en una ventana transparente que cubre la pantalla y deja pasar
+ * La gota que muestra dónde va a tocar. Vive en una ventana transparente que cubre la pantalla y deja pasar
  * todos los toques. Se usa solo desde el hilo principal.
  */
 class Pointer(private val service: AccessibilityService, private val pieces: Pieces) {
   private val windows = service.getSystemService(WindowManager::class.java)
   private var layer: FrameLayout? = null
-  private var mark: Mark? = null
+  private var drop: View? = null
 
   fun moveTo(x: Int, y: Int, durationMs: Long) {
     val size = pieces.dp(SIZE)
-    val target = mark ?: add(size)
+    val target = drop ?: add(size)
     // La capa podría no empezar justo en la esquina de la pantalla.
     val corner = IntArray(2).also { layer?.getLocationOnScreen(it) }
     target.animate().cancel()
@@ -35,36 +34,30 @@ class Pointer(private val service: AccessibilityService, private val pieces: Pie
   }
 
   fun remove() {
-    mark?.animate()?.cancel()
+    drop?.animate()?.cancel()
     layer?.let(pieces::remove)
     layer = null
-    mark = null
+    drop = null
   }
 
-  private fun add(size: Int): Mark {
+  private fun add(size: Int): View {
     val palette = pieces.palette
-    val view = Mark(service, ring = Color.WHITE, dot = Color.WHITE, fill = palette.accent)
+    val view = View(service)
+    view.background = pieces.box(palette.drop, radius = SIZE / 2).apply { setStroke(pieces.dp(5), palette.sea) }
     // Empieza en el centro, invisible, y desde ahí se desliza.
-    val metrics = service.resources.displayMetrics
-    view.x = (metrics.widthPixels - size) / 2f
-    view.y = (metrics.heightPixels - size) / 2f
+    view.x = (pieces.screenWidth - size) / 2f
+    view.y = (pieces.screenHeight - size) / 2f
     view.alpha = 0f
     val container = FrameLayout(service)
     container.addView(view, FrameLayout.LayoutParams(size, size))
-    val params = LayoutParams(
-      LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-      LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or
-        LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-      PixelFormat.TRANSLUCENT
-    )
-    params.fitInsetsTypes = 0
-    windows.addView(container, params)
+    val flags = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_LAYOUT_NO_LIMITS
+    windows.addView(container, pieces.window(Pieces.MATCH, Pieces.MATCH, flags))
     layer = container
-    mark = view
+    drop = view
     return view
   }
 
   private companion object {
-    const val SIZE = 40
+    const val SIZE = 68
   }
 }

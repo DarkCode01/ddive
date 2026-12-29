@@ -76,6 +76,10 @@ class PhoneAgentModule : Module() {
       }
     }
 
+    AsyncFunction("getAppIcon") { packageName: String, promise: Promise ->
+      inBackground(promise, updates) { iconOf(context, packageName) }
+    }
+
     Function("getAllowedApps") { Store(context).allowedPackages.toList() }
 
     Function("setAllowedApps") { packages: List<String> ->
@@ -109,7 +113,7 @@ class PhoneAgentModule : Module() {
       }
     }
 
-    Function("startTask") { task: String -> service().startTask(task) }
+    Function("startTask") { task: String, remember: Boolean -> service().startTask(task, remember) }
 
     // Se llama después de cambiar el ajuste, para que el botón aparezca o se vaya enseguida.
     Function("refreshButton") { AgentService.instance?.refreshButton() }

@@ -39,6 +39,14 @@ class ScreenReader(private val service: AccessibilityService) {
   /** El paquete de la app que está al frente, cuando ya se puede leer. */
   fun frontPackage(): String? = frontWindow()?.root?.packageName?.toString()
 
+  /** Dónde empieza el teclado, o null si está cerrado. */
+  fun keyboardTop(): Int? {
+    val window = service.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } ?: return null
+    val bounds = Rect().also { window.getBoundsInScreen(it) }
+    // Algunos teclados flotan o dicen medidas raras: si no parece uno normal, no cuenta.
+    return bounds.top.takeIf { bounds.height() > 0 && it > bounds.bottom / 4 }
+  }
+
   private fun appName(packageName: String): String = try {
     val packages = service.packageManager
     packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()
