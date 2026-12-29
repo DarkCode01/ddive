@@ -1,0 +1,12 @@
+[
+  { "id": "cronometro", "app": "Reloj", "task": "Abre el cronómetro del Reloj e inícialo.", "check": "El cronómetro está corriendo." },
+  { "id": "alarma", "app": "Reloj", "task": "Crea una alarma para las 6:45 de la mañana.", "check": "Hay una alarma encendida a las 6:45 AM." },
+  { "id": "apagar-alarma", "app": "Reloj", "task": "Apaga la alarma de las 6:45 de la mañana, sin borrarla.", "check": "La alarma sigue ahí, apagada." },
+  { "id": "leer-alarmas", "app": "Reloj", "task": "Dime qué alarmas tengo y cuáles están encendidas.", "check": "La respuesta coincide con lo que ves en el Reloj." },
+  { "id": "temporizador", "app": "Reloj", "task": "Pon un temporizador de 5 minutos y arráncalo.", "check": "Hay un temporizador de 5 minutos corriendo." },
+  { "id": "multiplicar", "app": "Calculadora", "task": "Calcula 1847 por 23 en la Calculadora y dime el resultado.", "check": "Lo hizo en la Calculadora y respondió 42481." },
+  { "id": "nota-lista", "app": "Notas", "task": "En la app de notas, crea una nota con el título Compras y el texto: leche, pan, café.", "check": "Existe la nota Compras con las tres cosas." },
+  { "id": "nota-editar", "app": "Notas", "task": "Agrega huevos al final de la nota Compras, sin cambiar lo demás.", "check": "La nota tiene las cuatro cosas." },
+  { "id": "calcular-y-anotar", "app": "Calculadora y Notas", "task": "Calcula el 15 % de 2340 en la Calculadora y guarda el resultado en una nota nueva con el título Propina.", "check": "Existe la nota Propina y dice 351." },
+  { "id": "mapa", "app": "Maps", "task": "Busca el Museo del Prado en Maps y abre su ficha.", "check": "La ficha del museo está abierta." }
+]

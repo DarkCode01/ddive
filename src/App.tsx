@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import PhoneAgent from '../modules/phone-agent';
 import { DebugScreen } from './screens/DebugScreen';
+import { MeasureScreen } from './screens/MeasureScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { TaskScreen } from './screens/TaskScreen';
 import { ServiceCard, useServiceOn } from './ServiceCard';
@@ -14,6 +15,7 @@ const phone = PhoneAgent.getPhoneInfo();
 const TABS = [
   { key: 'task', title: 'Tarea', Screen: TaskScreen },
   { key: 'settings', title: 'Ajustes', Screen: SettingsScreen },
+  { key: 'measure', title: 'Medir', Screen: MeasureScreen },
   { key: 'debug', title: 'Depurar', Screen: DebugScreen },
 ] as const;
 

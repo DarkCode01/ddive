@@ -2,7 +2,7 @@
 
 Agente personal para Android: lee la pantalla y toca por ti, con el modelo de IA que elijas. Usa OpenRouter con la llave de cada quien; el repo no lleva ninguna.
 
-**Estado: fase 5 de 7.** Ya hace tareas completas: escribes qué quieres, y el modelo elige cada paso.
+**Estado: fase 6 de 7.** Ya hace tareas completas, y mide qué modelo las hace mejor.
 
 ## Correrla en tu teléfono
 
@@ -29,6 +29,12 @@ Crea la llave solo para esta app y ponle un tope de gasto en OpenRouter. Cada ta
 
 **La fase 5 pasa si** la alarma queda puesta y, al pedirle que use una app que no marcaste, dice que no puede.
 
+## Comparar modelos
+
+En **Medir** corres las mismas 10 tareas (`evals/tasks.json`) con el modelo que tengas elegido. Al terminar cada una, tú dices si lo logró, porque el modelo a veces dice «listo» sin serlo. Luego cambias de modelo en **Ajustes** y repites.
+
+La tabla ordena por aciertos, y después por costo. Son tareas inofensivas en Reloj, Calculadora, Notas y Maps, pero crean una alarma y dos notas: bórralas antes de pasar al siguiente modelo.
+
 Después de cambiar un archivo `.kt` hay que correr `npm run android` otra vez. Los cambios en TypeScript se ven solos con `npm start`.
 
 Las pruebas de Kotlin corren en la computadora, sin teléfono: `cd android && ./gradlew :phone-agent:testDebugUnitTest`, después de haber compilado una vez.
@@ -51,6 +57,7 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
 
 - `app.config.ts`: nombre de la app e identificador de Android.
 - `src/`: la interfaz, en TypeScript.
+- `evals/tasks.json`: las 10 tareas de medición.
 - `modules/phone-agent/src/PhoneAgentModule.ts`: lo que TypeScript puede pedirle a Kotlin.
 - `modules/phone-agent/android/.../`: el lado de Kotlin, con comentarios que lo comparan con TypeScript.
   - `PhoneAgentModule.kt`: las funciones que ve TypeScript.
