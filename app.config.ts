@@ -1,0 +1,23 @@
+import type { ExpoConfig } from 'expo/config';
+
+// Único lugar donde se cambia el nombre de la app.
+const APP_NAME = 'Ddive';
+
+// Identificador de Android. Si cambia después de instalar, Android la trata
+// como otra app: hay que desinstalar la anterior y volver a dar los permisos.
+const ANDROID_PACKAGE = 'com.darkcode01.ddive';
+
+const config: ExpoConfig = {
+  name: APP_NAME,
+  slug: 'ddive',
+  version: '0.1.0',
+  orientation: 'portrait',
+  platforms: ['android'],
+  android: {
+    package: ANDROID_PACKAGE,
+    // Nada de la app (incluida la llave, más adelante) va a las copias de Google.
+    allowBackup: false,
+  },
+};
+
+export default config;
