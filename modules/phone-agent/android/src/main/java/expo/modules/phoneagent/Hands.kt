@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -20,6 +21,10 @@ class Hands(
   private val frontPackage: () -> String?,
   private val stopped: () -> Boolean
 ) {
+  /** Hasta cuándo un toque en la pantalla puede ser nuestro y no tuyo. En tiempo de SystemClock. */
+  @Volatile
+  var touchingUntil = 0L
+    private set
 
   /** null si salió bien; si no, por qué no se pudo. */
   fun perform(action: Action, snapshot: ScreenReader.Snapshot?): String? = when (action) {
@@ -142,9 +147,11 @@ class Hands(
     }
     val stroke = GestureDescription.StrokeDescription(path, 0, durationMs)
     val description = GestureDescription.Builder().addStroke(stroke).build()
+    touchingUntil = SystemClock.uptimeMillis() + durationMs + 2000
     val sent = service.dispatchGesture(description, callback, Handler(Looper.getMainLooper()))
     if (!sent) return "Android no aceptó el gesto."
     finished.await(2, TimeUnit.SECONDS)
+    touchingUntil = SystemClock.uptimeMillis() + 500
     return if (completed) null else "El gesto se interrumpió."
   }
 }

@@ -15,9 +15,24 @@ export function useRun(): Run | null {
   return run;
 }
 
-export type Options = { look: boolean; speak: boolean; language: 'es' | 'en' };
+export type Options = {
+  look: boolean;
+  speak: boolean;
+  language: 'es' | 'en';
+  /** Cómo te gusta que trabaje, en tus palabras. */
+  preferences: string;
+  speed: 'calm' | 'normal' | 'fast';
+  pauseOnTouch: boolean;
+};
 
-const DEFAULT_OPTIONS: Options = { look: false, speak: false, language: 'es' };
+const DEFAULT_OPTIONS: Options = {
+  look: false,
+  speak: false,
+  language: 'es',
+  preferences: '',
+  speed: 'normal',
+  pauseOnTouch: true,
+};
 
 export function useOptions(): [Options, (change: Partial<Options>) => void] {
   const [saved, save] = useStored<Partial<Options>>('options', {});

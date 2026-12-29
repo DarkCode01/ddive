@@ -130,8 +130,9 @@ class PhoneAgentModule : Module() {
       }
       val screen = service.read() ?: throw IllegalStateException(CANNOT_READ)
       val what = action.describe(screen)
+      val approvals = Approvals(service, ownWords = { "" }, messagesIn = { emptyList() })
       // `when` guarda en `result` el resultado y elige el mensaje según su tipo.
-      return when (val result = Steps(service, gate, service).run(action, screen)) {
+      return when (val result = Steps(service, gate, service, approvals).run(action, screen)) {
         StepResult.Done -> "Hecho: $what"
         is StepResult.NotDone -> "No se pudo: $what. ${result.why}"
         is StepResult.Denied -> "No permitido: $what, porque ${result.why}."

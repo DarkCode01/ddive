@@ -23,8 +23,8 @@ import android.window.OnBackInvokedDispatcher
 import kotlin.math.abs
 
 /**
- * El botón flotante y la tarjeta que abre, para dar una tarea sin salir de la app en que estás.
- * `onStart` empieza la tarea, y lanza un error con el motivo si no se puede.
+ * El botón flotante, y la tarjeta para escribir o dictar encima de cualquier app: una tarea nueva,
+ * o un cambio a la que está en curso. `onStart` empieza la tarea, y lanza un error si no se puede.
  */
 class Launcher(private val service: AccessibilityService, private val onStart: (String) -> Unit) {
   private val main = Handler(Looper.getMainLooper())
@@ -34,9 +34,12 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
   private val listener = Listener(service)
   private var bubble: View? = null
   private var panel: View? = null
+  /** Si el botón debe estar a la vista cuando no hay una tarjeta abierta. */
+  private var wanted = false
 
   fun show(visible: Boolean) {
     main.post {
+      wanted = visible
       if (visible) {
         if (bubble == null && panel == null) addBubble()
       } else {
@@ -57,7 +60,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     val metrics = service.resources.displayMetrics
     params.x = saved.getOrNull(0) ?: (metrics.widthPixels - size)
     params.y = saved.getOrNull(1) ?: (metrics.heightPixels / 2)
-    view.setOnClickListener { openPanel() }
+    view.setOnClickListener { openPanel(newTask) }
     dragWith(view, params)
     windows.addView(view, params)
     bubble = view
@@ -119,14 +122,23 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     }
   }
 
-  private fun openPanel() {
+  /** Abre la tarjeta para cambiar algo de la tarea en curso. */
+  fun steer(onChange: (String) -> Unit) {
+    main.post { openPanel(Question("¿Qué cambio?", "Mejor mándaselo a Luis", "Decirle", onChange)) }
+  }
+
+  private class Question(val title: String, val hint: String, val button: String, val submit: (String) -> Unit)
+
+  private val newTask = Question("¿Qué hago?", "Pon una alarma para mañana a las 7", "Empezar", onStart)
+
+  private fun openPanel(question: Question) {
     if (panel != null) return
     bubble?.let(pieces::remove)
     bubble = null
     val palette = pieces.palette
 
     val field = EditText(service).apply {
-      hint = "Pon una alarma para mañana a las 7"
+      hint = question.hint
       textSize = 16f
       maxLines = 4
       setTextColor(palette.text)
@@ -149,11 +161,13 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
       background = pieces.box(palette.surface, radius = 24, border = palette.line)
       setPadding(pieces.dp(16), pieces.dp(16), pieces.dp(16), pieces.dp(12))
     }
-    column.addView(pieces.text("¿Qué hago?", palette.text, 19f, bold = true))
+    column.addView(pieces.text(question.title, palette.text, 19f, bold = true))
     column.addView(field, spaced())
     column.addView(note, spaced())
     val row = LinearLayout(service)
-    row.addView(pieces.button("Empezar", palette.accent, palette.onAccent) { start(field.text.toString(), ::tell) })
+    row.addView(pieces.button(question.button, palette.accent, palette.onAccent) {
+      submit(question, field.text.toString(), ::tell)
+    })
     row.addView(pieces.button("Dictar", palette.soft, palette.text) { dictate(::write, ::tell) }, beside())
     row.addView(pieces.button("Cerrar", palette.soft, palette.text) { backToBubble() }, beside())
     column.addView(row, spaced())
@@ -169,14 +183,14 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     panel = column
   }
 
-  private fun start(task: String, tell: (String?) -> Unit) {
-    if (task.isBlank()) return tell("Escribe o dicta qué quieres que haga.")
+  private fun submit(question: Question, words: String, tell: (String?) -> Unit) {
+    if (words.isBlank()) return tell("Escribe o dicta qué quieres.")
     try {
-      onStart(task)
+      question.submit(words.trim())
     } catch (error: IllegalStateException) {
       return tell(error.message)
     }
-    closePanel()
+    backToBubble()
   }
 
   private fun dictate(write: (String) -> Unit, tell: (String?) -> Unit) {
@@ -199,7 +213,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
   private fun backToBubble() {
     if (panel == null) return
     closePanel()
-    addBubble()
+    if (wanted) addBubble()
   }
 
   private fun closePanel() {

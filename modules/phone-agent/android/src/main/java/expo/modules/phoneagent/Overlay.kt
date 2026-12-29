@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -17,16 +18,30 @@ import java.util.concurrent.TimeUnit
  * Lo que se ve encima de las otras apps mientras trabaja: la barra con el botón Parar, el puntero y las preguntas.
  * Las vistas de Android solo se tocan desde el hilo principal, por eso todo pasa por `main.post`.
  */
-class Overlay(private val service: AccessibilityService, private val onStop: () -> Unit) {
+class Overlay(private val service: AccessibilityService, private val events: Events) {
+  /** Lo que puedes hacer desde la barra. */
+  interface Events {
+    fun onStop()
+
+    fun onResume()
+
+    /** Tocaste la barra para decirle algo. */
+    fun onSteer()
+
+    /** Alguien tocó la pantalla fuera de la barra. Puede ser un gesto del propio agente. */
+    fun onScreenTouched()
+  }
+
   private val main = Handler(Looper.getMainLooper())
   private val windows = service.getSystemService(WindowManager::class.java)
   private val pieces = Pieces(service)
   private val pointer = Pointer(service, pieces)
   private var bar: View? = null
-  private var barHasStop = false
+  private var barMode = Mode.RESULT
   private var status: TextView? = null
   private var statusText = ""
   private var card: View? = null
+  private var firstButton: TextView? = null
 
   // Aquí llega la respuesta mientras el hilo del agente espera.
   private val answers = ArrayBlockingQueue<Int>(1)
@@ -35,12 +50,21 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     main.post {
       // Si seguía a la vista el resultado anterior, se cambia por una barra nueva.
       main.removeCallbacks(hideLater)
-      if (bar == null || !barHasStop) {
+      if (bar == null || barMode != Mode.WORKING) {
         removeAll()
-        addWorkingBar(text)
+        addTaskBar(text, Mode.WORKING)
       } else {
         changeStatus(text)
       }
+    }
+  }
+
+  /** El control lo tienes tú: la barra ofrece seguir. */
+  fun showPaused() {
+    main.post {
+      if (barMode == Mode.PAUSED && bar != null) return@post
+      removeAll()
+      addTaskBar("En pausa. Tócame para cambiar algo", Mode.PAUSED)
     }
   }
 
@@ -75,9 +99,9 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   }
 
   /** Mueve el puntero hasta el centro de `place` y espera a que llegue. No se llama desde el hilo principal. */
-  fun pointAt(place: Bounds) {
-    main.post { pointer.moveTo(place.centerX, place.centerY) }
-    Thread.sleep(Pointer.MOVE_MS + 40)
+  fun pointAt(place: Bounds, durationMs: Long) {
+    main.post { pointer.moveTo(place.centerX, place.centerY, durationMs) }
+    Thread.sleep(durationMs + 40)
   }
 
   private fun removeAll() {
@@ -92,43 +116,66 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   /**
    * Muestra una pregunta y espera. Devuelve la posición de la opción elegida, o null si nadie
    * respondió a tiempo o si `cancelled` se vuelve true. No se llama desde el hilo principal.
+   *
+   * Con `countdown`, si no haces nada en ese tiempo vale la primera opción, y tocar la pantalla elige la última.
    */
   fun ask(
     title: String,
     question: String,
     options: List<String>,
     timeoutSeconds: Int = 60,
+    countdown: Boolean = false,
     cancelled: () -> Boolean
   ): Int? {
     answers.clear()
-    main.post { addCard(title, question, options) }
+    main.post {
+      addCard(title, question, options, answerIfTouchedOutside = if (countdown) options.lastIndex else null)
+    }
     try {
-      repeat(timeoutSeconds * 5) {
+      repeat(timeoutSeconds * 5) { fifth ->
+        if (countdown && fifth % 5 == 0) main.post { firstButton?.text = "${options[0]} (${timeoutSeconds - fifth / 5})" }
         if (cancelled()) return null
         answers.poll(200, TimeUnit.MILLISECONDS)?.let { return it }
       }
-      return null
+      return if (countdown && !cancelled()) 0 else null
     } finally {
       main.post { removeCard() }
     }
   }
 
-  private fun addWorkingBar(text: String) {
+  private fun addTaskBar(text: String, mode: Mode) {
     val palette = pieces.palette
     val row = barRow(palette)
     val mark = Mark(service, ring = palette.accent, dot = palette.accent)
     row.addView(mark, LinearLayout.LayoutParams(pieces.dp(22), pieces.dp(22)))
     val label = barLabel(text, palette, lines = 2)
     row.addView(label, stretched())
-    row.addView(pieces.button("Parar", palette.bad, palette.surface) { onStop() })
+    if (mode == Mode.PAUSED) {
+      val gap = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+      gap.setMargins(0, 0, pieces.dp(6), 0)
+      row.addView(pieces.button("Seguir", palette.accent, palette.onAccent) { events.onResume() }, gap)
+    }
+    row.addView(pieces.button("Parar", palette.bad, palette.surface) { events.onStop() })
+    row.setOnClickListener { events.onSteer() }
+    row.contentDescription = "Tocar para decirle algo a Ddive"
+    row.setOnTouchListener { _, event ->
+      if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) onOutsideTouch()
+      false
+    }
     row.setPadding(pieces.dp(16), pieces.dp(6), pieces.dp(6), pieces.dp(6))
-    windows.addView(row, params(Gravity.TOP, margin = 40))
+    val params = params(Gravity.TOP, margin = 40)
+    params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+    windows.addView(row, params)
     pieces.appear(row, fromY = -12)
-    mark.pulse()
+    if (mode == Mode.WORKING) mark.pulse()
     bar = row
-    barHasStop = true
+    barMode = mode
     status = label
     statusText = text
+  }
+
+  private fun onOutsideTouch() {
+    if (card == null) events.onScreenTouched()
   }
 
   private fun addResultBar(text: String, good: Boolean) {
@@ -142,7 +189,7 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     windows.addView(row, params(Gravity.TOP, margin = 40))
     pieces.appear(row, fromY = -12)
     bar = row
-    barHasStop = false
+    barMode = Mode.RESULT
   }
 
   private fun barRow(palette: Palette) = LinearLayout(service).apply {
@@ -160,7 +207,7 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   /** Ocupa el espacio que sobra en la fila, como `flex: 1`. */
   private fun stretched() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
-  private fun addCard(title: String, question: String, options: List<String>) {
+  private fun addCard(title: String, question: String, options: List<String>, answerIfTouchedOutside: Int?) {
     removeCard()
     val palette = pieces.palette
     val column = LinearLayout(service).apply {
@@ -175,11 +222,20 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
       val view = pieces.button(
         option, if (first) palette.accent else palette.soft, if (first) palette.onAccent else palette.text
       ) { answers.offer(index) }
+      if (first) firstButton = view
       val size = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
       size.setMargins(0, 0, 0, pieces.dp(8))
       column.addView(view, size)
     }
-    windows.addView(column, params(Gravity.BOTTOM, margin = 48))
+    val params = params(Gravity.BOTTOM, margin = 48)
+    if (answerIfTouchedOutside != null) {
+      params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+      column.setOnTouchListener { _, event ->
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) answers.offer(answerIfTouchedOutside)
+        false
+      }
+    }
+    windows.addView(column, params)
     pieces.appear(column, fromY = 16)
     card = column
   }
@@ -187,7 +243,10 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   private fun removeCard() {
     card?.let(pieces::remove)
     card = null
+    firstButton = null
   }
+
+  private enum class Mode { WORKING, PAUSED, RESULT }
 
   private fun params(edge: Int, margin: Int) = WindowManager.LayoutParams(
     service.resources.displayMetrics.widthPixels - pieces.dp(24),

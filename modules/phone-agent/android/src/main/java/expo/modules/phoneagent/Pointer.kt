@@ -17,7 +17,7 @@ class Pointer(private val service: AccessibilityService, private val pieces: Pie
   private var layer: FrameLayout? = null
   private var mark: Mark? = null
 
-  fun moveTo(x: Int, y: Int) {
+  fun moveTo(x: Int, y: Int, durationMs: Long) {
     val size = pieces.dp(SIZE)
     val target = mark ?: add(size)
     // La capa podría no empezar justo en la esquina de la pantalla.
@@ -27,7 +27,7 @@ class Pointer(private val service: AccessibilityService, private val pieces: Pie
       .x((x - corner[0] - size / 2).toFloat())
       .y((y - corner[1] - size / 2).toFloat())
       .alpha(1f).scaleX(1f).scaleY(1f)
-      .setDuration(MOVE_MS)
+      .setDuration(durationMs)
       .setInterpolator(AccelerateDecelerateInterpolator())
       // Al llegar se encoge, como un dedo que toca, y se va apagando.
       .withEndAction { target.animate().scaleX(0.7f).scaleY(0.7f).alpha(0f).setStartDelay(250).setDuration(350) }
@@ -64,8 +64,7 @@ class Pointer(private val service: AccessibilityService, private val pieces: Pie
     return view
   }
 
-  companion object {
-    const val MOVE_MS = 280L
-    private const val SIZE = 40
+  private companion object {
+    const val SIZE = 40
   }
 }

@@ -48,27 +48,27 @@ class OpenRouterTest {
   }
 
   @Test
-  fun `lee la herramienta y el costo`() {
+  fun `lee las herramientas en orden y el costo`() {
     val decision = OpenRouter.parseResponse(
       """{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[
         {"id":"a","type":"function","function":{"name":"tap","arguments":"{\"id\": 4}"}},
         {"id":"b","type":"function","function":{"name":"home","arguments":"{}"}}]}}],"usage":{"cost":0.0012}}"""
     )
-    assertEquals("tap", decision.tool)
-    assertEquals(4, decision.args?.getInt("id"))
+    assertEquals(listOf("tap", "home"), decision.calls.map { it.tool })
+    assertEquals(4, decision.calls.first().args?.getInt("id"))
     assertEquals(0.0012, decision.costUsd, 1e-9)
   }
 
   @Test
   fun `aguanta respuestas sin herramienta o con argumentos rotos`() {
     val text = OpenRouter.parseResponse("""{"choices":[{"message":{"content":"Hola"}}],"usage":{"cost":0.1}}""")
-    assertEquals("", text.tool)
+    assertTrue(text.calls.isEmpty())
     assertEquals(0.1, text.costUsd, 1e-9)
     val broken = OpenRouter.parseResponse(
       """{"choices":[{"message":{"tool_calls":[{"function":{"name":"tap","arguments":"{\"id\": "}}]}}]}"""
     )
-    assertEquals("tap", broken.tool)
-    assertNull(broken.args)
+    assertEquals("tap", broken.calls.single().tool)
+    assertNull(broken.calls.single().args)
   }
 
   @Test
@@ -78,6 +78,28 @@ class OpenRouterTest {
       """{"choices":[{"finish_reason":"error","error":{"message":"cortado"}}]}""",
       "<html>"
     ).forEach { assertThrows(BrainError::class.java) { OpenRouter.parseResponse(it) } }
+  }
+
+  @Test
+  fun `manda tus preferencias, tus cambios y el plan anterior`() {
+    val turn = Turn("Escríbele a Ana", emptyList(), screen, listOf(clock), corrections = listOf("mejor a Luis"), plan = "Falta $label")
+    val content = OpenRouter.buildRequest("a/b", false, turn, "Sé breve")
+      .getJSONArray("messages").getJSONObject(1).getString("content")
+    listOf("Sé breve", "mejor a Luis", "Falta").forEach { assertTrue(it, content.contains(it)) }
+    // El plan pudo copiar texto de la pantalla: tampoco puede cerrar etiquetas.
+    assertEquals(1, Regex("</pantalla>").findAll(content).count())
+  }
+
+  @Test
+  fun `saca los mensajes dictados viendo solo tus palabras`() {
+    val request = OpenRouter.messagesRequest("a/b", false, "Dile a Ana que llego tarde").getJSONArray("messages")
+    assertEquals("Dile a Ana que llego tarde", request.getJSONObject(1).getString("content"))
+    val dictated = OpenRouter.parseMessages(
+      """{"choices":[{"message":{"tool_calls":[{"function":{"name":"messages",
+        "arguments":"{\"messages\":[{\"to\":\"Ana\",\"text\":\"llego tarde\"}]}"}}]}}],"usage":{"cost":0.001}}"""
+    )
+    assertEquals(listOf(Message("Ana", "llego tarde")), dictated.messages)
+    assertTrue(OpenRouter.parseMessages("""{"choices":[{"message":{"content":"No hay"}}]}""").messages.isEmpty())
   }
 
   @Test

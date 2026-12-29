@@ -27,8 +27,23 @@ interface Human {
   /** true cuando tocaste Parar. */
   val stopped: Boolean
 
-  /** Pide permiso y espera. Sin respuesta cuenta como no. */
-  fun approve(what: String, reason: String): Boolean
+  /** true mientras el control lo tienes tú. */
+  val paused: Boolean
+
+  /** Lo que le dijiste mientras trabajaba, desde la última vez que se preguntó. */
+  fun takeCorrections(): List<String>
+
+  /** Un paso dudoso. Sin respuesta cuenta como no, igual que en las demás. */
+  fun askPermission(what: String, reason: String): Permission
+
+  /** Un paso que no se puede deshacer. */
+  fun confirm(what: String, reason: String): Boolean
+
+  /** Un mensaje que tú no dictaste tal cual: hay que aprobarlo. */
+  fun confirmSend(send: Send, warning: String?): Boolean
+
+  /** Un mensaje que dictaste tú: se muestra unos segundos y sale, si no lo paras. */
+  fun reviewSend(send: Send): Boolean
 
   /** Te hace una pregunta con botones. null si no respondiste. */
   fun choose(question: String, options: List<String>): String?
@@ -60,13 +75,23 @@ fun Phone.readPatiently(human: Human, tries: Int): Screen? {
 }
 
 /** Un paso completo: revisa los frenos, pide permiso si toca, comprueba que nada cambió y actúa. */
-class Steps(private val phone: Phone, private val gate: Gate, private val human: Human) {
+class Steps(
+  private val phone: Phone,
+  private val gate: Gate,
+  private val human: Human,
+  private val approvals: Approvals
+) {
 
   fun run(action: Action, seen: Screen?): StepResult {
     val verdict = gate.check(action, seen)
-    if (verdict is Verdict.Deny) return StepResult.Denied(verdict.reason)
-    if (verdict is Verdict.Ask && !human.approve(action.describe(seen), verdict.reason)) {
-      return if (human.stopped) StepResult.Stopped else StepResult.Refused
+    val send = when (val ticket = approvals.request(action, seen, verdict)) {
+      is Ticket.Blocked -> return StepResult.Denied(ticket.why)
+      Ticket.Refused -> return when {
+        human.stopped -> StepResult.Stopped
+        human.paused -> StepResult.NotDone(TOOK_CONTROL)
+        else -> StepResult.Refused
+      }
+      is Ticket.Granted -> ticket.send
     }
 
     // Entre que se leyó la pantalla y ahora pudo pasar un rato: se lee otra vez
@@ -77,8 +102,15 @@ class Steps(private val phone: Phone, private val gate: Gate, private val human:
     val current = relocate(action, seen, now) ?: return StepResult.NotDone("La pantalla cambió antes de actuar.")
     val again = gate.check(current, now)
     if (again is Verdict.Deny) return StepResult.Denied(again.reason)
-    if (again is Verdict.Ask && verdict !is Verdict.Ask) {
-      return StepResult.NotDone("La pantalla cambió antes de actuar.")
+    if (human.paused) return StepResult.NotDone(TOOK_CONTROL)
+    // Se aprobó una cosa concreta: si ahora es más delicada, o el mensaje es otro, no vale.
+    if (again.level > verdict.level) return StepResult.NotDone("La pantalla cambió antes de actuar.")
+    if (send != null) {
+      val latest = now?.let(Approvals::sendOn)
+      if (latest == null || latest.text != send.text || !latest.sameChat(send)) {
+        return StepResult.NotDone("El mensaje o el chat cambió antes de enviar.")
+      }
+      approvals.sending(send)
     }
 
     val problem = phone.perform(current)
@@ -92,7 +124,7 @@ class Steps(private val phone: Phone, private val gate: Gate, private val human:
   }
 
   /** La misma acción sobre la pantalla de ahora, o null si ya no aplica. */
-  private fun relocate(action: Action, seen: Screen?, now: Screen?): Action? {
+  fun relocate(action: Action, seen: Screen?, now: Screen?): Action? {
     when (action) {
       Action.Back, Action.Home, is Action.OpenApp, is Action.Wait -> return action
       else -> {}
@@ -107,4 +139,8 @@ class Steps(private val phone: Phone, private val gate: Gate, private val human:
 
   private fun fieldsOf(screen: Screen) =
     screen.elements.filter { it.role == Role.FIELD }.map { it.label to it.value }
+
+  private companion object {
+    const val TOOK_CONTROL = "La persona tomó el control del teléfono."
+  }
 }

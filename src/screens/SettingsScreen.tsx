@@ -26,6 +26,12 @@ const LANGUAGES = [
   { key: 'en', title: 'English' },
 ] as const;
 
+const SPEEDS = [
+  { key: 'calm', title: 'Pausado' },
+  { key: 'normal', title: 'Normal' },
+  { key: 'fast', title: 'Rápido' },
+] as const;
+
 export function SettingsScreen() {
   const [showTools, setShowTools] = useState(false);
   return (
@@ -34,6 +40,7 @@ export function SettingsScreen() {
       <KeySection />
       <ModelSection />
       <ButtonSection />
+      <WorkSection />
       <VoiceSection />
       <AppsSection />
       <Button
@@ -226,6 +233,36 @@ function ButtonSection() {
         value={on}
         onChange={(next) => void toggle(next)}
       />
+    </Section>
+  );
+}
+
+function WorkSection() {
+  const [options, setOptions] = useOptions();
+  return (
+    <Section title="Cómo trabaja">
+      <View style={local.group}>
+        <Body>Velocidad de los movimientos</Body>
+        <Segments options={SPEEDS} selected={options.speed} onSelect={(speed) => setOptions({ speed })} />
+      </View>
+      <SwitchRow
+        label="Pausar si toco la pantalla"
+        note="Te devuelve el control hasta que toques Seguir. Para corregirlo a mitad de una tarea, toca la barra de arriba."
+        value={options.pauseOnTouch}
+        onChange={(pauseOnTouch) => setOptions({ pauseOnTouch })}
+      />
+      <View style={local.group}>
+        <Body>Tus preferencias</Body>
+        <Field
+          accessibilityLabel="Tus preferencias"
+          maxLength={1000}
+          multiline
+          onChangeText={(preferences) => setOptions({ preferences })}
+          placeholder="Escribe mis mensajes en tono casual"
+          value={options.preferences}
+        />
+        <Note>Se mandan al modelo con cada tarea. No cambian lo que está bloqueado ni lo que te pregunta.</Note>
+      </View>
     </Section>
   );
 }

@@ -11,8 +11,12 @@ class TaskRequestTest {
 
   @Test
   fun `usa el modelo y las opciones guardadas`() {
-    val request = TaskRequest.of(" Abre el reloj ", seesImages, """{"look":true,"speak":true,"language":"en"}""")
-    assertEquals(TaskRequest("Abre el reloj", "a/b", reasoning = true, look = true, speak = true, language = Language.ENGLISH), request)
+    val request = TaskRequest.of(" Abre el reloj ", seesImages, """{"look":true,"speak":true,"language":"en","preferences":" Sé breve ","speed":"fast","pauseOnTouch":false}""")
+    val wanted = TaskRequest(
+      "Abre el reloj", "a/b", reasoning = true, look = true, speak = true, language = Language.ENGLISH,
+      preferences = "Sé breve", speed = Speed.FAST, pauseOnTouch = false
+    )
+    assertEquals(wanted, request)
   }
 
   @Test
@@ -20,6 +24,8 @@ class TaskRequestTest {
     val request = TaskRequest.of("x", seesImages, null)
     assertFalse(request.look || request.speak)
     assertEquals(Language.SPANISH, request.language)
+    assertEquals(Speed.NORMAL, request.speed)
+    assertTrue(request.pauseOnTouch)
   }
 
   @Test

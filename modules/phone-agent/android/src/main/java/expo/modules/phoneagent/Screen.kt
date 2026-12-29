@@ -70,6 +70,26 @@ data class Screen(
     if (cut) appendLine("(hay más elementos; desliza para verlos)")
   }.trimEnd()
 
+  /** Lo que está escrito y sin mandar. Un buscador no cuenta. */
+  fun draft(): String = elements
+    .filter { it.role == Role.FIELD && !it.value.isNullOrEmpty() }
+    .filterNot { field -> Gate.wordsOf("${field.label} ${field.viewId}").any { it in Gate.SEARCH } }
+    .joinToString("\n") { it.value.orEmpty() }
+
+  /** Los títulos de arriba, donde un chat dice con quién es. De arriba hacia abajo. */
+  fun titles(): List<String> {
+    val top = (elements.maxOfOrNull { it.bounds.bottom } ?: 0) * 18 / 100
+    return elements
+      .filter { (it.role == Role.TEXT || it.role == Role.ITEM) && it.bounds.centerY <= top && it.label.isNotEmpty() }
+      .sortedBy { it.bounds.centerY }
+      .map { it.label.substringBefore(" · ") }
+      .filterNot { title -> Gate.wordsOf(title).any { it in NOT_A_TITLE } }
+      .distinct()
+  }
+
+  /** Una calculadora o un marcador: ahí "borrar" quita un dígito. */
+  val hasKeypad get() = elements.count { it.label.length == 1 && it.label[0].isDigit() } >= 9
+
   /**
    * Busca en esta pantalla el mismo elemento que se vio en otra lectura.
    * Los números cambian entre lecturas, por eso se compara lo que es y dónde está.
@@ -79,5 +99,14 @@ data class Screen(
       it.role == seen.role && it.label == seen.label && it.viewId == seen.viewId && it.password == seen.password
     }
     return alike.firstOrNull { it.bounds == seen.bounds } ?: alike.singleOrNull()
+  }
+
+  private companion object {
+    /** Botones y estados que comparten la franja de arriba con el nombre del chat. */
+    val NOT_A_TITLE = setOf(
+      "atras", "volver", "navegar", "back", "navigate", "up", "menu", "opciones", "options", "more", "mas", "buscar",
+      "search", "llamada", "llamar", "call", "videollamada", "video", "linea", "online", "escribiendo", "typing",
+      "ult", "ultima", "vez", "seen", "redactar", "compose"
+    )
   }
 }

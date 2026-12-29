@@ -11,11 +11,20 @@ class FakeBrain(vararg replies: Pair<String, String>) : Brain {
   private val replies = ArrayDeque(replies.toList())
   val turns = mutableListOf<Turn>()
 
+  var messages = emptyList<Message>()
+
+  /** Se llama en cada turno, para que algo pase mientras el modelo piensa. */
+  var whileThinking: (Int) -> Unit = {}
+
+  /** Un turno con varias herramientas se escribe como "tap+tap" y los argumentos separados por líneas. */
   override fun next(turn: Turn): Decision {
-    turns += turn.copy(history = turn.history.toList())
-    val (tool, args) = if (replies.size > 1) replies.removeFirst() else replies.first()
-    return Decision(tool, JSONObject(args), 0.01)
+    turns += turn.copy(history = turn.history.toList(), corrections = turn.corrections.toList())
+    whileThinking(turns.size)
+    val (tools, args) = if (replies.size > 1) replies.removeFirst() else replies.first()
+    return Decision(tools.split("+").zip(args.lines()).map { (tool, one) -> Call(tool, JSONObject(one)) }, 0.01)
   }
+
+  override fun messagesIn(words: String) = Dictated(messages, 0.0)
 }
 
 class AgentLoopTest {
@@ -53,7 +62,10 @@ class AgentLoopTest {
     assertEquals(0.03, outcome.costUsd, 0.0001)
     assertEquals(listOf(Action.OpenApp(clock), Action.Tap(1)), phone.done)
     assertEquals(
-      listOf("Abrir Reloj: hecho", "Tocar \"Cronómetro\": hecho (nota: ya está abierto)"),
+      listOf(
+        "Abrir Reloj: hecho; ahora está abierta Reloj",
+        "Tocar \"Cronómetro\": hecho (nota: ya está abierto); la pantalla no cambió"
+      ),
       brain.turns.last().history
     )
   }
@@ -78,9 +90,12 @@ class AgentLoopTest {
 
   @Test
   fun `no da vueltas para siempre`() {
-    val outcome = loop(FakePhone(open), FakeBrain("tap" to """{"id": 1}""")).run("Toca")
+    val phone = FakePhone(open)
+    val outcome = loop(phone, FakeBrain("tap" to """{"id": 1}""")).run("Toca")
     assertEquals(Status.FAILED, outcome.status)
-    assertTrue(outcome.steps < 6)
+    assertTrue(outcome.steps < 9)
+    // Dos intentos sin efecto bastan: el tercero ya no se hace.
+    assertEquals(2, phone.done.size)
   }
 
   @Test
@@ -121,6 +136,7 @@ class AgentLoopTest {
   fun `un fallo del modelo se cuenta tal cual`() {
     val broken = object : Brain {
       override fun next(turn: Turn): Decision = throw BrainError("Sin saldo.")
+      override fun messagesIn(words: String) = Dictated(emptyList(), 0.0)
     }
     val outcome = loop(FakePhone(open), broken).run("Algo")
     assertEquals(Status.FAILED, outcome.status)
@@ -201,7 +217,7 @@ class AgentLoopTest {
   }
 
   @Test
-  fun `tocar un punto siempre pide permiso y usa las medidas reales`() {
+  fun `tocar un punto pide permiso y usa las medidas reales`() {
     val touch = "tap_at" to """{"x": 50, "y": 20, "what": "ficha roja"}"""
     val done = "done" to """{"success": true, "summary": "Sí."}"""
     val refused = FakePhone(drawing)
@@ -227,5 +243,141 @@ class AgentLoopTest {
     seeing(shop, FakeBrain("tap_at" to """{"x": 5, "y": 20, "what": "botón Pagar"}""", done), yes).run("Toca")
     assertTrue((outside.done + blind.done + shop.done).isEmpty())
     assertTrue(yes.asked.isEmpty())
+  }
+
+  private val chatApp = App("com.chat", "Chat")
+  private val done = "done" to """{"success": true, "summary": "Listo."}"""
+
+  /** Un chat de mentira que se comporta como uno real: escribir llena el campo y enviar lo vacía. */
+  private inner class Chat(private val name: String = "Ana", private val clears: Boolean = true) : Phone {
+    var text = ""
+    val sent = mutableListOf<String>()
+    var minute = 10
+
+    override fun read() = Screen(
+      chatApp.packageName, "Chat",
+      listOf(
+        Element(1, Role.TEXT, name, Bounds(0, 0, 100, 10)),
+        // La hora cambia en cada lectura, como en un teléfono.
+        Element(2, Role.TEXT, "9:${minute++}", Bounds(0, 300, 100, 310))
+      ) + sent.mapIndexed { index, it -> Element(3 + index, Role.TEXT, it, Bounds(0, 400 + index, 100, 410 + index)) } +
+        listOf(
+          Element(20, Role.FIELD, "Mensaje", Bounds(0, 900, 80, 1000), value = text),
+          Element(21, Role.BUTTON, "Enviar", Bounds(80, 900, 100, 1000))
+        )
+    )
+
+    override fun perform(action: Action): String? {
+      if (action is Action.Type) text = action.text
+      if (action == Action.Tap(21)) {
+        sent += text
+        if (clears) text = ""
+      }
+      return null
+    }
+
+    override val locked = false
+    override fun rest() {}
+    override fun pointAt(place: Bounds) {}
+    override fun settle() {}
+    override fun capture(): Picture? = null
+  }
+
+  private fun chatLoop(phone: Phone, brain: Brain, human: Human) =
+    AgentLoop(phone, human, brain, Gate("com.ddive", setOf(chatApp.packageName)), listOf(chatApp))
+
+  private val write = "type" to """{"id": 20, "text": "llego tarde"}"""
+  private val send = "tap" to """{"id": 21}"""
+
+  @Test
+  fun `un mensaje dictado sale una sola vez aunque el modelo insista`() {
+    val phone = Chat()
+    val human = FakeHuman()
+    val brain = FakeBrain(write, send, write, send, done).apply { messages = listOf(Message("Ana", "llego tarde")) }
+    val outcome = chatLoop(phone, brain, human).run("Dile a Ana que llego tarde")
+    assertEquals(listOf("llego tarde"), phone.sent)
+    assertEquals(Status.DONE, outcome.status)
+    assertEquals(1, human.reviewed.size)
+    assertTrue(human.asked.isEmpty())
+    assertTrue(brain.turns[2].history.last().contains("el mensaje se envió"))
+    assertTrue(brain.turns.last().history.last().contains("ya se envió"))
+  }
+
+  @Test
+  fun `escribir y enviar caben en un turno`() {
+    val phone = Chat()
+    val brain = FakeBrain("type+tap" to "{\"id\": 20, \"text\": \"llego tarde\"}\n{\"id\": 21}", done)
+    brain.messages = listOf(Message("Ana", "llego tarde"))
+    val outcome = chatLoop(phone, brain, FakeHuman()).run("Dile a Ana que llego tarde")
+    assertEquals(listOf("llego tarde"), phone.sent)
+    assertEquals(2, outcome.steps)
+  }
+
+  @Test
+  fun `un mensaje que no dictaste, o en otro chat, espera tu sí`() {
+    val invented = Chat()
+    val human = FakeHuman()
+    chatLoop(invented, FakeBrain(write, send, done), human).run("Contéstale algo a Ana")
+    assertTrue(invented.sent.isEmpty())
+    assertEquals(listOf("llego tarde"), human.asked)
+
+    val wrongChat = Chat(name = "Luis")
+    val other = FakeHuman()
+    val brain = FakeBrain(write, send, done).apply { messages = listOf(Message("Ana", "llego tarde")) }
+    chatLoop(wrongChat, brain, other).run("Dile a Ana que llego tarde")
+    assertTrue(wrongChat.sent.isEmpty())
+    assertTrue(other.reviewed.isEmpty())
+    assertEquals(1, other.asked.size)
+  }
+
+  @Test
+  fun `si no terminó bien, dice qué mensajes sí salieron`() {
+    val brain = FakeBrain(write, send, "done" to """{"success": false, "summary": "No pude seguir."}""")
+    brain.messages = listOf(Message("Ana", "llego tarde"))
+    val outcome = chatLoop(Chat(), brain, FakeHuman()).run("Dile a Ana que llego tarde")
+    assertTrue(outcome.message, outcome.message.contains("Esto sí salió: \"llego tarde\" a Ana"))
+  }
+
+  @Test
+  fun `varios pasos en un turno, y se corta si la pantalla ya no es la misma`() {
+    val three = "tap+tap+tap" to "{\"id\": 1}\n{\"id\": 2}\n{\"id\": 3}"
+    val phone = FakePhone(full)
+    loop(phone, FakeBrain(three, done)).run("Toca tres")
+    assertEquals(listOf<Action>(Action.Tap(1), Action.Tap(2), Action.Tap(3)), phone.done)
+
+    // Después del primer toque queda otra pantalla, donde esos botones no están.
+    val moved = FakePhone(full, full, open.copy(elements = listOf(Element(1, Role.BUTTON, "Otra cosa", spot))))
+    loop(moved, FakeBrain(three, done)).run("Toca tres")
+    assertEquals(listOf<Action>(Action.Tap(1)), moved.done)
+  }
+
+  @Test
+  fun `lo que le dices a mitad de camino llega al modelo, y lo que pensaba se descarta`() {
+    val phone = FakePhone(open)
+    val human = FakeHuman()
+    val brain = FakeBrain("tap" to """{"id": 1}""", done)
+    brain.whileThinking = { if (it == 1) human.corrections += "mejor no toques nada" }
+    loop(phone, brain, human).run("Toca")
+    assertTrue(phone.done.isEmpty())
+    assertEquals(listOf("mejor no toques nada"), brain.turns.last().corrections)
+  }
+
+  @Test
+  fun `en pausa espera, y después vuelve a mirar`() {
+    val phone = FakePhone(open)
+    val human = FakeHuman().apply { pausedFor = 4 }
+    val brain = FakeBrain(done)
+    assertEquals(Status.DONE, loop(phone, brain, human).run("Algo").status)
+    assertTrue(phone.rests >= 2)
+    assertTrue(brain.turns.single().history.single().contains("devolvió el control"))
+  }
+
+  @Test
+  fun `avisa al modelo cuando no avanza`() {
+    val brain = FakeBrain("wait" to """{"seconds": 1}""")
+    val outcome = loop(FakePhone(open), brain).run("Espera")
+    assertEquals(Status.FAILED, outcome.status)
+    assertNull(brain.turns[2].warning)
+    assertTrue(brain.turns[3].warning != null)
   }
 }

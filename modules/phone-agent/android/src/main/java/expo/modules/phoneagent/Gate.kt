@@ -1,21 +1,36 @@
 package expo.modules.phoneagent
 
-/** Lo que la compuerta responde sobre una acción. */
+/** Por qué un paso no se puede deshacer. */
+enum class Risk { SEND, OTHER }
+
+/** Lo que la compuerta responde sobre una acción, de menos a más estricto. */
 sealed interface Verdict {
   data object Allow : Verdict
 
-  /** Hace falta tu permiso. `reason` completa la frase "Quiero ... porque ...". */
+  /** Paso dudoso: hace falta permiso, y puede valer para toda la tarea. */
   data class Ask(val reason: String) : Verdict
+
+  /** No se puede deshacer: se confirma cada vez. */
+  data class Confirm(val reason: String, val risk: Risk = Risk.OTHER) : Verdict
 
   /** No se hace, ni con permiso. */
   data class Deny(val reason: String) : Verdict
+
+  /** Qué tan estricto es, para saber si algo empeoró entre dos lecturas. */
+  val level: Int
+    get() = when (this) {
+      Allow -> 0
+      is Ask -> 1
+      is Confirm -> 2
+      is Deny -> 3
+    }
 }
 
 /**
  * Los frenos. Son reglas fijas en código: el modelo no las ve ni las puede cambiar,
  * y un texto en pantalla tampoco.
  *
- * Ante la duda, pregunta. No es infalible: decide por el nombre de los botones,
+ * Ante la duda, pregunta: ver Approvals para cuántas veces. No es infalible: decide por el nombre de los botones,
  * y una app puede llamar a los suyos como quiera.
  */
 class Gate(private val ownPackage: String, private val allowed: Set<String>) {
@@ -53,7 +68,11 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
   private fun checkEnter(screen: Screen): Verdict {
     val fields = screen.elements.filter { it.role == Role.FIELD }
     val onlySearch = fields.isNotEmpty() && fields.all { hasWord(it, SEARCH) }
-    return if (onlySearch) Verdict.Allow else Verdict.Ask("Enter puede enviar lo que está escrito")
+    return when {
+      onlySearch -> Verdict.Allow
+      isComposing(screen) -> Verdict.Confirm("Enter puede enviar lo que está escrito", Risk.SEND)
+      else -> Verdict.Ask("no sé con certeza qué hace Enter aquí")
+    }
   }
 
   private fun checkType(action: Action.Type, screen: Screen): Verdict {
@@ -66,17 +85,45 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
   private fun checkTap(action: Action.Tap, screen: Screen): Verdict {
     val target = screen.find(action.id) ?: return Verdict.Deny("ese elemento no existe")
     if (hasWord(target, MONEY)) return Verdict.Deny("parece un pago o una compra")
-    if (hasWord(target, DELICATE)) return Verdict.Ask("puede enviar, borrar, publicar o aceptar algo")
-    if (target.label.isEmpty() && target.role != Role.FIELD) return Verdict.Ask("ese botón no tiene nombre")
+    if (hasWord(target, SEND)) return Verdict.Confirm("envía el mensaje", Risk.SEND)
+    if (hasWord(target, LASTING) && !(screen.hasKeypad && hasWord(target, ERASE))) {
+      return Verdict.Confirm("puede borrar, publicar, llamar o aceptar algo")
+    }
+    if (hasWord(target, YES) && isRiskyDialog(screen)) return Verdict.Confirm("confirma lo que dice este aviso")
+    if (hasWord(target, UNSURE)) return Verdict.Ask("no sé con certeza qué hace")
+    if (target.label.isEmpty() && target.role != Role.FIELD) return checkNameless(screen)
     return Verdict.Allow
   }
 
-  // En una captura no hay nombres que revisar, así que siempre pregunta.
+  // Muchas apps no le ponen nombre a su botón de enviar. Si hay algo escrito, podría ser ese.
+  private fun checkNameless(screen: Screen): Verdict =
+    if (isComposing(screen)) Verdict.Confirm("ese botón no tiene nombre y puede enviar lo escrito", Risk.SEND)
+    else Verdict.Ask("ese botón no tiene nombre")
+
   private fun checkTapAt(action: Action.TapAt, screen: Screen): Verdict {
-    val money = screen.elements.any { it.bounds.contains(action.x, action.y) && hasWord(it, MONEY) }
-    if (money || wordsOf(action.what).any { it in MONEY }) return Verdict.Deny("parece un pago o una compra")
-    return Verdict.Ask("es un botón que no puedo identificar")
+    val under = screen.elements.filter { it.bounds.contains(action.x, action.y) }
+    val words = wordsOf(action.what)
+    fun mentions(set: Set<String>) = under.any { hasWord(it, set) } || words.any { it in set }
+    return when {
+      mentions(MONEY) -> Verdict.Deny("parece un pago o una compra")
+      mentions(SEND) -> Verdict.Confirm("envía el mensaje", Risk.SEND)
+      mentions(LASTING) -> Verdict.Confirm("puede borrar, publicar, llamar o aceptar algo")
+      else -> checkNameless(screen)
+    }
   }
+
+  /** Hay un mensaje a medio escribir: un campo de texto lleno que se llama como uno de chat, o que no dice qué es. */
+  private fun isComposing(screen: Screen): Boolean =
+    screen.elements.any { field ->
+      val name = wordsOf("${field.label} ${field.viewId}")
+      field.role == Role.FIELD && !field.value.isNullOrEmpty() && (name.isEmpty() || name.any { it in COMPOSER })
+    }
+
+  /** Un aviso corto que habla de borrar, de dinero o de condiciones: ahí un "Sí" pesa. */
+  private fun isRiskyDialog(screen: Screen): Boolean =
+    screen.elements.size <= MAX_DIALOG && screen.elements.any { element ->
+      wordsOf(element.label).any { it in ERASE || it in MONEY || it in TERMS }
+    }
 
   /**
    * Busca palabras completas en el nombre visible y en el nombre interno.
@@ -90,6 +137,7 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
 
   companion object {
     private const val MAX_BUTTON_WORDS = 6
+    private const val MAX_DIALOG = 12
 
     /** Apps que nunca se usan, aunque alguien las marque: bancos, claves, ajustes y permisos. */
     fun isForbidden(app: App): Boolean {
@@ -142,26 +190,44 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
       "pedido", "order", "carrito", "cart", "apostar", "bet"
     )
 
-    private val DELICATE = setOf(
-      // Enviar y publicar
-      "enviar", "envia", "envio", "send", "mandar", "publicar", "publica", "publish", "post", "postear", "tweet",
-      "compartir", "comparte", "share", "responder", "reply", "comentar", "comment", "reenviar", "forward",
-      // Borrar
-      "eliminar", "elimina", "delete", "borrar", "borra", "quitar", "remove", "vaciar", "erase", "clear", "limpiar",
-      "descartar", "discard", "restablecer", "reset", "bloquear", "block",
-      // Llamar
-      "llamar", "llama", "llamada", "call", "videollamada", "dial", "marcar",
-      // Instalar, aceptar y dar acceso
-      "instalar", "install", "desinstalar", "uninstall", "aceptar", "acepto", "accept", "agree", "confirmar",
-      "confirm", "permitir", "allow", "autorizar", "authorize", "firmar", "sign", "reservar", "book", "unirse", "join",
-      "seguir", "follow", "salir", "logout", "signout", "cerrarsesion"
+    /** Manda lo escrito. */
+    private val SEND = setOf("enviar", "envia", "envio", "send", "mandar", "reenviar", "forward")
+
+    private val ERASE = setOf(
+      "eliminar", "elimina", "delete", "borrar", "borra", "vaciar", "erase", "restablecer", "reset",
+      "desinstalar", "uninstall"
     )
+
+    /** Lo que otros ven, o no se deshace. */
+    private val LASTING = ERASE + setOf(
+      "publicar", "publica", "publish", "post", "postear", "tweet", "comentar", "comment",
+      "llamar", "llama", "llamada", "call", "videollamada", "dial",
+      "bloquear", "block", "instalar", "install", "acepto", "agree", "permitir", "allow", "autorizar", "authorize",
+      "firmar", "sign", "reservar", "book", "unirse", "join", "logout", "signout", "cerrarsesion"
+    )
+
+    /** Casi siempre inofensivo, pero depende de la app. */
+    private val UNSURE = setOf(
+      "aceptar", "accept", "confirmar", "confirm", "compartir", "comparte", "share", "responder", "reply",
+      "quitar", "remove", "clear", "limpiar", "descartar", "discard", "marcar", "seguir", "follow", "salir"
+    )
+
+    /** Cómo se llaman los campos donde se escribe un mensaje. */
+    private val COMPOSER = setOf(
+      "mensaje", "message", "msg", "sms", "chat", "escribe", "escribir", "write", "compose", "composer", "entry", "reply",
+      "responder", "respuesta", "comentario", "comment", "correo", "email", "mail", "asunto", "subject", "post", "tweet"
+    )
+
+    /** Respuestas afirmativas a un aviso. */
+    private val YES = setOf("aceptar", "accept", "confirmar", "confirm", "ok", "si", "yes", "continuar", "continue", "listo")
+
+    private val TERMS = setOf("terminos", "condiciones", "terms", "privacidad", "privacy", "contrato", "permiso", "permission")
 
     private val SECRET = setOf(
       "contrasena", "password", "clave", "pin", "cvv", "cvc", "otp", "tarjeta", "card", "cedula", "pasaporte",
       "passport", "token", "verificacion", "verification"
     )
 
-    private val SEARCH = setOf("buscar", "busca", "buscador", "busqueda", "search")
+    val SEARCH = setOf("buscar", "busca", "buscador", "busqueda", "search")
   }
 }

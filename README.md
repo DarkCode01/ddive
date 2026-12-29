@@ -43,14 +43,22 @@ Crea la llave solo para esta app y ponle un tope de gasto en OpenRouter. Cada ta
 
 Se activa en **Ajustes > Botón flotante**. Queda encima de cualquier app: tócalo, escribe o dicta la tarea y toca **Empezar**. Puedes arrastrarlo, y se esconde mientras Ddive trabaja y con el teléfono bloqueado.
 
-Usa el mismo modelo, los mismos frenos y los mismos topes que la pantalla **Tarea**. Mientras trabaja sigue usando tu pantalla: si abres otra app, lo confundes.
+Usa el mismo modelo, los mismos frenos y los mismos topes que la pantalla **Tarea**. Mientras trabaja sigue usando tu pantalla.
+
+## Mientras trabaja
+
+- **Corregirlo:** toca la barra de arriba, escribe o dicta el cambio y toca **Decirle**. Sigue la misma tarea con lo nuevo.
+- **Tomar el control:** toca la pantalla y se pausa. **Seguir** se lo devuelve, y entonces vuelve a mirar antes de actuar. Se apaga en **Ajustes > Cómo trabaja**.
+- **Velocidad y preferencias:** también en **Cómo trabaja**. Lo que escribas en preferencias va con cada tarea.
+
+Después de cada paso, Ddive compara la pantalla de antes con la de ahora y le cuenta al modelo qué cambió. Si un paso no cambia nada dos veces, ya no lo repite, y si pasan varios turnos sin nada nuevo, termina y lo dice.
 
 ## Voz y capturas
 
 - **Dictar:** en **Tarea**, llena el texto con el reconocedor de voz de tu teléfono, que puede mandar el audio a su proveedor. No empieza nada hasta que tocas **Empezar**.
 - **Idioma:** se elige en **Ajustes** y no depende del idioma del teléfono. Si falta en el teléfono, se baja en los ajustes de voz de la app de Google.
 - **Decir el resultado:** se activa en **Ajustes**.
-- **Capturas:** vienen apagadas y piden Android 14. Solo se mandan de apps que marcaste, cuando el texto no alcanza, y nunca en una pantalla con contraseña. Tocar un punto de una captura siempre te pide permiso.
+- **Capturas:** vienen apagadas y piden Android 14. Solo se mandan de apps que marcaste, cuando el texto no alcanza, y nunca en una pantalla con contraseña. Tocar un punto de una captura te pide permiso, como cualquier paso dudoso.
 
 ## Comparar modelos
 
@@ -67,8 +75,11 @@ Las pruebas de Kotlin corren en la computadora, sin teléfono: `cd android && ./
 Están en `Gate.kt`, en código. El modelo no los ve ni los puede cambiar.
 
 - **Sin preguntar:** leer, deslizar, ir atrás y tocar en las apps que marcaste.
-- **Pregunta siempre:** enviar, publicar, borrar, llamar, compartir, instalar, aceptar, y cualquier botón sin nombre.
+- **Una vez por tarea:** lo dudoso, como «Aceptar», «Compartir» o un botón sin nombre. Puedes decir que sí para toda la tarea.
+- **Cada vez:** enviar algo que no dictaste, borrar, publicar, llamar, instalar y aceptar condiciones.
 - **Nunca:** pagos y compras, contraseñas, tarjetas y códigos, bancos, gestores de claves, los ajustes de Android y los permisos.
+
+**Mensajes:** si dijiste a quién y qué texto, y el chat abierto tiene ese nombre, solo se muestra 4 segundos antes de salir. Toca **No enviar** o la pantalla para pararlo. Ddive compara el nombre y el texto con tus palabras, no con lo que diga el modelo ni la pantalla. Un mensaje que ya salió no se manda otra vez, y si no está claro si salió, te pregunta.
 
 Deciden por el nombre de los botones, así que no son infalibles: una app puede llamar «Listo» a su botón de enviar. Marca solo apps donde un toque de más no te haga daño.
 
@@ -89,8 +100,9 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
   - `OpenRouter.kt`: lo que se le manda al modelo y cómo se lee su respuesta.
   - `KeyVault.kt` y `Runs.kt`: la llave cifrada y la tarea en curso.
   - `Voice.kt`, `Speech.kt` y `Camera.kt`: dictar, hablar y tomar capturas.
-  - `Launcher.kt`: el botón flotante y su tarjeta.
-  - `Gate.kt` y `Steps.kt`: los frenos y el paso completo.
+  - `Launcher.kt`: el botón flotante, y la tarjeta para dar o corregir una tarea.
+  - `Gate.kt`, `Approvals.kt` y `Steps.kt`: los frenos, tus permisos y el paso completo.
+  - `Progress.kt`: qué cambió después de cada paso, y cuándo está dando vueltas.
   - `Overlay.kt`, `Pointer.kt` y `Pieces.kt`: la barra, las preguntas, el puntero y sus colores.
   - `Action.kt` y `Hands.kt`: las acciones y cómo se hacen.
   - `ScreenReader.kt` y `Screen.kt`: convierten la pantalla en la lista.

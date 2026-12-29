@@ -26,21 +26,43 @@ class GateTest {
   }
 
   @Test
-  fun `pregunta antes de enviar, borrar, llamar o instalar`() {
-    listOf("Enviar", "SEND", "Eliminar chat", "Llamar", "Instalar", "Aceptar", "Publicar").forEach {
-      assertTrue(it, tap(button(it)) is Verdict.Ask)
+  fun `confirma siempre antes de enviar, borrar, llamar o instalar`() {
+    listOf("Enviar", "SEND", "Eliminar chat", "Llamar", "Instalar", "Publicar", "Permitir").forEach {
+      assertTrue(it, tap(button(it)) is Verdict.Confirm)
     }
   }
 
   @Test
+  fun `lo dudoso pide un permiso que puede valer para toda la tarea`() {
+    listOf("Aceptar", "Compartir", "Responder", "Quitar").forEach { assertTrue(it, tap(button(it)) is Verdict.Ask) }
+  }
+
+  @Test
+  fun `un sí en un aviso de borrar o de condiciones se confirma`() {
+    listOf("¿Eliminar esta nota?", "Términos y condiciones").forEach { notice ->
+      val dialog = screen(button("Aceptar"), Element(2, Role.TEXT, notice, spot))
+      assertTrue(notice, gate.check(Action.Tap(1), dialog) is Verdict.Confirm)
+    }
+  }
+
+  @Test
+  fun `borrar un dígito en una calculadora no pregunta`() {
+    val digits = (0..9).map { Element(it + 2, Role.BUTTON, "$it", spot) }
+    assertEquals(Verdict.Allow, gate.check(Action.Tap(1), screen(button("Borrar"), *digits.toTypedArray())))
+  }
+
+  @Test
   fun `reconoce el botón por su nombre interno aunque no tenga texto`() {
-    assertTrue(tap(button("", viewId = "btn_send")) is Verdict.Ask)
-    assertTrue(tap(button("Listo", viewId = "sendMessage")) is Verdict.Ask)
+    assertTrue(tap(button("", viewId = "btn_send")) is Verdict.Confirm)
+    assertTrue(tap(button("Listo", viewId = "sendMessage")) is Verdict.Confirm)
   }
 
   @Test
   fun `un botón sin nombre siempre pregunta`() {
     assertTrue(tap(button("")) is Verdict.Ask)
+    // Con un mensaje a medio escribir, podría ser el de enviar.
+    val chat = screen(button(""), Element(2, Role.FIELD, "Mensaje", spot, value = "hola"))
+    assertEquals(Risk.SEND, (gate.check(Action.Tap(1), chat) as Verdict.Confirm).risk)
   }
 
   @Test
@@ -105,6 +127,7 @@ class GateTest {
     assertEquals(Verdict.Allow, gate.check(Action.PressEnter, screen(search)))
     assertTrue(gate.check(Action.PressEnter, screen(search, message)) is Verdict.Ask)
     assertTrue(gate.check(Action.PressEnter, screen()) is Verdict.Ask)
+    assertTrue(gate.check(Action.PressEnter, screen(message.copy(value = "hola"))) is Verdict.Confirm)
   }
 
   @Test
