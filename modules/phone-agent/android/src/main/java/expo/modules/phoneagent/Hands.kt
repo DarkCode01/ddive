@@ -15,7 +15,11 @@ import java.util.concurrent.TimeUnit
  * Hace las acciones en el teléfono. Se llama desde un hilo aparte, nunca desde el principal,
  * porque espera a que terminen los gestos.
  */
-class Hands(private val service: AccessibilityService, private val frontPackage: () -> String?) {
+class Hands(
+  private val service: AccessibilityService,
+  private val frontPackage: () -> String?,
+  private val stopped: () -> Boolean
+) {
 
   /** null si salió bien; si no, por qué no se pudo. */
   fun perform(action: Action, snapshot: ScreenReader.Snapshot?): String? = when (action) {
@@ -104,6 +108,7 @@ class Hands(private val service: AccessibilityService, private val frontPackage:
     repeat(2) {
       service.startActivity(intent)
       if (arrives(app)) return null
+      if (stopped()) return "Lo paraste."
     }
     return "${app.label} no terminó de abrir. Puede haber un aviso encima."
   }
@@ -111,6 +116,7 @@ class Hands(private val service: AccessibilityService, private val frontPackage:
   /** Espera a que la app esté al frente y se pueda leer. */
   private fun arrives(app: App): Boolean {
     repeat(20) {
+      if (stopped()) return false
       if (frontPackage() == app.packageName) return true
       Thread.sleep(200)
     }

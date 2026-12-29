@@ -17,10 +17,8 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.TextView
 import android.window.OnBackInvokedDispatcher
 import kotlin.math.abs
 
@@ -43,7 +41,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
         if (bubble == null && panel == null) addBubble()
       } else {
         closePanel()
-        bubble?.let(windows::removeView)
+        bubble?.let(pieces::remove)
         bubble = null
       }
     }
@@ -66,7 +64,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     view.scaleX = 0.5f
     view.scaleY = 0.5f
     view.alpha = 0f
-    view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(OvershootInterpolator(1.4f))
+    view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator(2f))
   }
 
   /** Mover el dedo arrastra el botón; soltarlo sin moverlo cuenta como toque. */
@@ -123,7 +121,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
 
   private fun openPanel() {
     if (panel != null) return
-    bubble?.let(windows::removeView)
+    bubble?.let(pieces::remove)
     bubble = null
     val palette = pieces.palette
 
@@ -137,6 +135,10 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
       setPadding(pieces.dp(12), pieces.dp(12), pieces.dp(12), pieces.dp(12))
     }
     val note = pieces.text("", palette.quiet, 14f).apply { visibility = View.GONE }
+    fun write(words: String) {
+      field.setText(words)
+      field.setSelection(field.length())
+    }
     fun tell(message: String?) {
       note.text = message.orEmpty()
       note.visibility = if (message == null) View.GONE else View.VISIBLE
@@ -152,7 +154,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     column.addView(note, spaced())
     val row = LinearLayout(service)
     row.addView(pieces.button("Empezar", palette.accent, palette.onAccent) { start(field.text.toString(), ::tell) })
-    row.addView(pieces.button("Dictar", palette.soft, palette.text) { dictate(field, ::tell) }, beside())
+    row.addView(pieces.button("Dictar", palette.soft, palette.text) { dictate(::write, ::tell) }, beside())
     row.addView(pieces.button("Cerrar", palette.soft, palette.text) { backToBubble() }, beside())
     column.addView(row, spaced())
 
@@ -177,7 +179,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     closePanel()
   }
 
-  private fun dictate(field: TextView, tell: (String?) -> Unit) {
+  private fun dictate(write: (String) -> Unit, tell: (String?) -> Unit) {
     if (service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
       return tell("Falta el permiso del micrófono. Abre Ddive y toca Dictar una vez.")
     }
@@ -185,9 +187,9 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     // No empieza sola: primero ves lo que entendió.
     listener.listen(
       store.language,
-      onPartial = { field.text = it },
+      onPartial = write,
       onText = {
-        field.text = it
+        write(it)
         tell(null)
       },
       onError = { tell(it) }
@@ -195,14 +197,14 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
   }
 
   private fun backToBubble() {
+    if (panel == null) return
     closePanel()
     addBubble()
   }
 
   private fun closePanel() {
     listener.cancel()
-    panel?.animate()?.cancel()
-    panel?.let(windows::removeView)
+    panel?.let(pieces::remove)
     panel = null
   }
 

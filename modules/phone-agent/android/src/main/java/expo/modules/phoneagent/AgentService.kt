@@ -17,7 +17,7 @@ import kotlin.concurrent.thread
 class AgentService : AccessibilityService(), Phone, Human {
   // `by lazy` crea el valor la primera vez que se usa.
   private val reader by lazy { ScreenReader(this) }
-  private val hands by lazy { Hands(this) { reader.frontPackage() } }
+  private val hands by lazy { Hands(this, frontPackage = { reader.frontPackage() }, stopped = { stopped }) }
 
   private val camera by lazy { Camera(this) }
   private val speaker = lazy { Speaker(this) }
@@ -25,9 +25,12 @@ class AgentService : AccessibilityService(), Phone, Human {
   private val overlay by lazy { Overlay(this) { stop() } }
   private val launcher by lazy { Launcher(this) { startTask(it) } }
 
-  // Con la pantalla bloqueada no hay botón: aparecería encima del bloqueo.
+  // Con el teléfono bloqueado no hay botón: aparecería encima del bloqueo. Al apagar la pantalla se quita
+  // siempre, porque Android puede tardar unos segundos en bloquear.
   private val screenWatcher = object : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = refreshButton()
+    override fun onReceive(context: Context, intent: Intent) {
+      if (intent.action == Intent.ACTION_SCREEN_OFF) launcher.show(false) else refreshButton()
+    }
   }
 
   // true mientras hay una tarea o una prueba, para que el botón no estorbe.
@@ -50,7 +53,11 @@ class AgentService : AccessibilityService(), Phone, Human {
 
   override fun onServiceConnected() {
     instance = this
-    val changes = IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) }
+    val changes = IntentFilter().apply {
+      addAction(Intent.ACTION_SCREEN_OFF)
+      addAction(Intent.ACTION_SCREEN_ON)
+      addAction(Intent.ACTION_USER_PRESENT)
+    }
     registerReceiver(screenWatcher, changes)
     refreshButton()
   }

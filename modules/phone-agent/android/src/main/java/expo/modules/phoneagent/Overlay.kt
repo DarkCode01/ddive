@@ -84,7 +84,7 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     main.removeCallbacks(hideLater)
     removeCard()
     pointer.remove()
-    bar?.let(::remove)
+    bar?.let(pieces::remove)
     bar = null
     status = null
   }
@@ -185,17 +185,8 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   }
 
   private fun removeCard() {
-    card?.let(::remove)
+    card?.let(pieces::remove)
     card = null
-  }
-
-  private fun remove(view: View) {
-    view.animate().cancel()
-    try {
-      windows.removeView(view)
-    } catch (_: IllegalArgumentException) {
-      // Android ya la quitó, por ejemplo al apagar el servicio.
-    }
   }
 
   private fun params(edge: Int, margin: Int) = WindowManager.LayoutParams(

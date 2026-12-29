@@ -35,7 +35,8 @@ class Pointer(private val service: AccessibilityService, private val pieces: Pie
   }
 
   fun remove() {
-    layer?.let(windows::removeView)
+    mark?.animate()?.cancel()
+    layer?.let(pieces::remove)
     layer = null
     mark = null
   }

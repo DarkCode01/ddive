@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 
@@ -27,6 +28,8 @@ class Palette(night: Boolean) {
 
 /** Las piezas con que se arma lo que va encima de otras apps. Aquí no hay React: son vistas de Android. */
 class Pieces(private val context: Context) {
+  private val windows = context.getSystemService(WindowManager::class.java)
+
   // Se calcula cada vez, porque el modo oscuro puede cambiar con la app abierta.
   val palette: Palette
     get() {
@@ -60,6 +63,16 @@ class Pieces(private val context: Context) {
 
   /** De la medida independiente de la pantalla, como en React Native, a píxeles. */
   fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
+
+  /** Quita una ventana. Android pudo quitarla antes, por ejemplo al apagar el servicio. */
+  fun remove(view: View) {
+    view.animate().cancel()
+    try {
+      windows.removeView(view)
+    } catch (_: IllegalArgumentException) {
+      // Ya no estaba.
+    }
+  }
 
   /** Hace aparecer una vista recién puesta, moviéndose `fromY` dp hasta su lugar. */
   fun appear(view: View, fromY: Int) {
