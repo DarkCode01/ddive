@@ -49,33 +49,57 @@ class PhoneAgentModule : Module() {
     AsyncFunction("readScreen") { delaySeconds: Int, promise: Promise ->
       inBackground(promise) {
         Thread.sleep(delaySeconds * 1000L)
-        val snapshot = service().readScreen() ?: throw IllegalStateException(CANNOT_READ)
-        snapshot.screen.asText()
+        val screen = service().read() ?: throw IllegalStateException(CANNOT_READ)
+        screen.asText()
       }
     }
 
     AsyncFunction("listApps") { promise: Promise ->
       inBackground(promise) {
-        installedApps(context).map { mapOf("packageName" to it.packageName, "label" to it.label) }
+        installedApps(context).map {
+          mapOf("packageName" to it.packageName, "label" to it.label, "forbidden" to Gate.isForbidden(it))
+        }
       }
     }
 
-    // Prueba una acción sin modelo. `request` es JSON, como {"tool":"tap","id":3}.
+    Function("getAllowedApps") { Store(context).allowedPackages.toList() }
+
+    Function("setAllowedApps") { packages: List<String> ->
+      Store(context).allowedPackages = packages.toSet()
+    }
+
+    // Prueba una acción sin modelo, pero con los frenos puestos. `request` es JSON, como {"tool":"tap","id":3}.
     AsyncFunction("tryAction") { request: String, delaySeconds: Int, promise: Promise ->
       inBackground(promise) {
-        Thread.sleep(delaySeconds * 1000L)
-        tryAction(JSONObject(request))
+        tryAction(JSONObject(request), delaySeconds)
       }
     }
   }
 
-  private fun tryAction(request: JSONObject): String {
+  private fun tryAction(request: JSONObject, delaySeconds: Int): String {
     val service = service()
+    val allowed = Store(context).allowedPackages
     val action = parseAction(request.optString("tool"), request, installedApps(context))
-    val snapshot = service.readScreen() ?: throw IllegalStateException(CANNOT_READ)
-    val what = action.describe(snapshot.screen)
-    val problem = service.perform(action, snapshot)
-    return if (problem == null) "Hecho: $what" else "No se pudo: $what. $problem"
+    val gate = Gate(context.packageName, allowed)
+    service.begin("Probando en $delaySeconds segundos")
+    try {
+      repeat(delaySeconds * 10) {
+        if (service.stopped) return "Lo paraste."
+        Thread.sleep(100)
+      }
+      val screen = service.read() ?: throw IllegalStateException(CANNOT_READ)
+      val what = action.describe(screen)
+      // `when` guarda en `result` el resultado y elige el mensaje según su tipo.
+      return when (val result = Steps(service, gate, service).run(action, screen)) {
+        StepResult.Done -> "Hecho: $what"
+        is StepResult.NotDone -> "No se pudo: $what. ${result.why}"
+        is StepResult.Denied -> "No permitido: $what, porque ${result.why}."
+        StepResult.Refused -> "Dijiste que no: $what"
+        StepResult.Stopped -> "Lo paraste."
+      }
+    } finally {
+      service.end()
+    }
   }
 
   private fun service(): AgentService =

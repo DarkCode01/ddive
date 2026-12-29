@@ -8,7 +8,12 @@ export type PhoneInfo = {
   apiLevel: number;
 };
 
-export type InstalledApp = { packageName: string; label: string };
+export type InstalledApp = {
+  packageName: string;
+  label: string;
+  /** Bancos, claves, ajustes y permisos: no se pueden marcar. */
+  forbidden: boolean;
+};
 
 /** Una acción escrita a mano, para la pantalla de depuración. */
 export type ActionRequest =
@@ -27,6 +32,9 @@ declare class PhoneAgentModule extends NativeModule {
   readScreen(delaySeconds: number): Promise<string>;
   /** Las apps con ícono, sin contar esta. */
   listApps(): Promise<InstalledApp[]>;
+  /** Los paquetes de las apps que el agente puede leer y tocar. */
+  getAllowedApps(): string[];
+  setAllowedApps(packages: string[]): void;
   /** Espera, lee la pantalla y hace una acción. `request` es un ActionRequest en JSON. */
   tryAction(request: string, delaySeconds: number): Promise<string>;
 }
