@@ -8,13 +8,14 @@ import { MeasureScreen } from './screens/MeasureScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { TaskScreen } from './screens/TaskScreen';
 import { useTheme } from './theme';
-import { Mark, Note, Segments, Title } from './ui';
+import { Appear, Body, Button, ErrorText, Mark, Note, Section, Segments, styles as shared, Title } from './ui';
+import { type Updates, useUpdates } from './updates';
 
 const phone = PhoneAgent.getPhoneInfo();
 
 type TabKey = 'task' | 'measure' | 'settings';
 
-export type ScreenProps = { openSettings: () => void };
+export type ScreenProps = { openSettings: () => void; updates: Updates };
 
 const TABS: { key: TabKey; title: string; Screen: ComponentType<ScreenProps> }[] = [
   { key: 'task', title: 'Tarea', Screen: TaskScreen },
@@ -34,6 +35,7 @@ function Tabs() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<TabKey>('task');
+  const updates = useUpdates();
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -56,10 +58,30 @@ function Tabs() {
           keyboardShouldPersistTaps="handled"
           style={{ display: key === tab ? 'flex' : 'none' }}
         >
-          <Screen openSettings={() => setTab('settings')} />
+          {updates.next !== null && <UpdateCard updates={updates} />}
+          <Screen openSettings={() => setTab('settings')} updates={updates} />
         </ScrollView>
       ))}
     </View>
+  );
+}
+
+function UpdateCard({ updates }: { updates: Updates }) {
+  return (
+    <Appear>
+      <Section>
+        <View style={shared.row}>
+          <Body style={shared.fill}>Hay una versión nueva, la {updates.next}</Body>
+          <Button
+            kind="primary"
+            title={updates.installing ? 'Bajando…' : 'Actualizar'}
+            disabled={updates.installing}
+            onPress={() => void updates.install()}
+          />
+        </View>
+        <ErrorText>{updates.error}</ErrorText>
+      </Section>
+    </Appear>
   );
 }
 

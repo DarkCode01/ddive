@@ -145,7 +145,7 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   fun startTask(task: String) {
     val request = Store(this).let { TaskRequest.of(task, it.get("ui.model"), it.get("ui.options")) }
     val key = KeyVault(this).read() ?: throw IllegalStateException("Falta tu llave de OpenRouter, en Ajustes.")
-    if (!Runs.start(request.task, request.model)) throw IllegalStateException("Ya hay una tarea en curso.")
+    if (!Runs.start(request.task, request.model)) throw IllegalStateException("Hay una tarea en curso, o Ddive se está actualizando.")
     begin("Empezando")
     speed = request.speed
     thread(name = "agente") {

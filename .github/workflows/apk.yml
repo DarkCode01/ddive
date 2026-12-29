@@ -1,6 +1,7 @@
 name: APK
 
 # Compila la app con cada cambio en main, o cuando tocas "Run workflow" en la pestaña Actions.
+# Si el repo tiene la llave de firma, publica una versión, y la app instalada se actualiza con ella.
 on:
   push:
     branches: [main]
@@ -16,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  apk:
+  compilar:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -36,18 +37,69 @@ jobs:
       - run: npx expo prebuild --platform android --no-install
         env:
           CI: 1
+          VERSION_CODE: ${{ github.run_number }}
 
       - name: Probar los frenos y compilar el APK
         working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
         run: >
           ./gradlew :phone-agent:testDebugUnitTest :app:assembleRelease --continue
           -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
           -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
 
       - run: mv android/app/build/outputs/apk/release/app-release.apk ddive.apk
+      # Todavía lleva la llave de prueba de Expo, que es pública.
       - uses: actions/upload-artifact@v7
         with:
+          name: sin-firmar
           path: ddive.apk
-          # Sin zip, para abrirlo directo desde el teléfono.
+          retention-days: 1
+
+  # Va aparte para que la llave nunca esté en la misma máquina donde corren los paquetes de npm y Gradle.
+  publicar:
+    needs: compilar
+    # Solo main: la llave no se usa con el código de otra rama.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sin-firmar
+
+      - name: Firmar
+        id: firma
+        env:
+          KEYSTORE: ${{ secrets.DDIVE_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.DDIVE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::notice::Falta la llave de firma. Corre scripts/crear-llave.sh en tu computadora."
+            exit 0
+          fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          (umask 077 && printf %s "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/ddive.p12")
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/ddive.p12" --ks-type PKCS12 --ks-key-alias ddive \
+            --ks-pass env:KEYSTORE_PASSWORD ddive.apk
+          rm -f "$RUNNER_TEMP/ddive.p12" ddive.apk.idsig
+          "$tools/apksigner" verify ddive.apk
+          version=$("$tools/aapt2" dump badging ddive.apk | sed -n "s/^package:.* versionName='\([0-9.]*\)'.*/\1/p")
+          echo "tag=v$version-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar la versión
+        if: steps.firma.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.firma.outputs.tag }}
+        run: gh release create "$TAG" ddive.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Ddive $TAG" --generate-notes --latest
+
+      # Sin llave queda como antes: un archivo para bajar a mano.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !steps.firma.outputs.tag }}
+        with:
+          path: ddive.apk
           archive: false
           retention-days: 30

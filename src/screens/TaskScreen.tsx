@@ -112,7 +112,7 @@ function useMissing(): string[] {
   ];
 }
 
-function SetupSection({ openSettings }: ScreenProps) {
+function SetupSection({ openSettings }: Pick<ScreenProps, 'openSettings'>) {
   const missing = useMissing();
   if (missing.length === 0) return null;
   return (

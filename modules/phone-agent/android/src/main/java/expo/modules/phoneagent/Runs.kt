@@ -18,14 +18,16 @@ object Runs {
   @Volatile
   var running = false
     private set
+  /** true mientras se instala una versión nueva. */
+  private var held = false
   private var outcome: Outcome? = null
   private val lines = mutableListOf<Line>()
 
   // `@Synchronized` deja entrar a un solo hilo a la vez.
-  /** false si ya hay una tarea en curso. */
+  /** false si ya hay una tarea en curso, o si se está actualizando la app. */
   @Synchronized
   fun start(newTask: String, newModel: String): Boolean {
-    if (running) return false
+    if (running || held) return false
     id++
     task = newTask
     model = newModel
@@ -34,6 +36,19 @@ object Runs {
     lines.clear()
     tell()
     return true
+  }
+
+  /** No deja empezar tareas. false si ya hay una en curso. */
+  @Synchronized
+  fun hold(): Boolean {
+    if (running) return false
+    held = true
+    return true
+  }
+
+  @Synchronized
+  fun release() {
+    held = false
   }
 
   @Synchronized

@@ -6,6 +6,8 @@ export type PhoneInfo = {
   model: string;
   androidVersion: string;
   apiLevel: number;
+  /** La versión instalada, como "0.4.0". */
+  appVersion: string;
 };
 
 export type InstalledApp = {
@@ -70,6 +72,10 @@ declare class PhoneAgentModule extends NativeModule<Events> {
   clearKey(): void;
   /** Dólares que quedan del tope de la llave, o null si no tiene tope. Falla si la llave no sirve. */
   checkKey(): Promise<number | null>;
+  /** La versión nueva publicada en GitHub, como "0.4.1", o null si ya tienes la última. */
+  checkUpdate(): Promise<string | null>;
+  /** Baja e instala la versión nueva. Si sale bien, Android cierra la app. Falla con el motivo si no se pudo. */
+  installUpdate(): Promise<void>;
   /**
    * Empieza una tarea con el modelo y las opciones guardadas en Ajustes.
    * Falla si falta la llave o el permiso, o si ya hay otra en curso.

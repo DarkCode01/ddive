@@ -9,6 +9,7 @@ import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 // `class A : B()` es `class A extends B` de TypeScript.
@@ -16,6 +17,9 @@ class PhoneAgentModule : Module() {
 
   // Un hilo aparte para lo que espera o tarda, así no se congela la app.
   private val worker = Executors.newSingleThreadExecutor()
+
+  // Bajar una versión tarda, y no debe frenar lo demás.
+  private val updates = Executors.newSingleThreadExecutor()
 
   // `?:` es `??`. Si no hay contexto, lanza un error que llega a TypeScript.
   private val context: Context
@@ -34,6 +38,7 @@ class PhoneAgentModule : Module() {
     OnDestroy {
       Runs.onChange = null
       worker.shutdownNow()
+      updates.shutdownNow()
     }
 
     Function("getPhoneInfo") {
@@ -43,7 +48,8 @@ class PhoneAgentModule : Module() {
         "manufacturer" to Build.MANUFACTURER,
         "model" to Build.MODEL,
         "androidVersion" to Build.VERSION.RELEASE,
-        "apiLevel" to Build.VERSION.SDK_INT
+        "apiLevel" to Build.VERSION.SDK_INT,
+        "appVersion" to context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
       )
     }
 
@@ -89,6 +95,18 @@ class PhoneAgentModule : Module() {
 
     AsyncFunction("checkKey") { promise: Promise ->
       inBackground(promise) { OpenRouter.checkKey(savedKey()) }
+    }
+
+    // La versión nueva que hay en GitHub, como "0.4.1", o null si no hay.
+    AsyncFunction("checkUpdate") { promise: Promise ->
+      inBackground(promise, updates) { Updater(context).check()?.version }
+    }
+
+    AsyncFunction("installUpdate") { promise: Promise ->
+      inBackground(promise, updates) {
+        Updater(context).install()
+        null
+      }
     }
 
     Function("startTask") { task: String -> service().startTask(task) }
@@ -151,8 +169,8 @@ class PhoneAgentModule : Module() {
     AgentService.instance ?: throw IllegalStateException("Activa la app en Ajustes > Accesibilidad.")
 
   /** Corre `work` en el hilo aparte y entrega el resultado, o el error, a TypeScript. */
-  private fun inBackground(promise: Promise, work: () -> Any?) {
-    worker.execute {
+  private fun inBackground(promise: Promise, thread: ExecutorService = worker, work: () -> Any?) {
+    thread.execute {
       try {
         promise.resolve(work())
       } catch (error: Exception) {

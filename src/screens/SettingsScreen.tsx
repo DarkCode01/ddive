@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { PermissionsAndroid, Pressable, StyleSheet, View } from 'react-native';
 
 import PhoneAgent, { type InstalledApp } from '../../modules/phone-agent';
+import type { ScreenProps } from '../App';
 import { DebugTools } from '../DebugTools';
 import { priceOf, useChosenModel, useModels } from '../models';
 import { useOptions } from '../runs';
 import { useServiceOn } from '../service';
 import { clearKey, saveKey, useAllowedApps, useHasKey, useStored } from '../storage';
 import { useTheme } from '../theme';
+import type { Updates } from '../updates';
 import { Body, Button, ErrorText, Field, Mark, messageOf, Note, Section, Segments, styles, SwitchRow } from '../ui';
 
 // Apps inofensivas para empezar, en teléfonos Google y Samsung.
@@ -32,7 +34,7 @@ const SPEEDS = [
   { key: 'fast', title: 'Rápido' },
 ] as const;
 
-export function SettingsScreen() {
+export function SettingsScreen({ updates }: ScreenProps) {
   const [showTools, setShowTools] = useState(false);
   return (
     <>
@@ -43,6 +45,7 @@ export function SettingsScreen() {
       <WorkSection />
       <VoiceSection />
       <AppsSection />
+      <VersionSection updates={updates} />
       <Button
         title={showTools ? 'Ocultar herramientas de prueba' : 'Herramientas de prueba'}
         onPress={() => setShowTools(!showTools)}
@@ -233,6 +236,36 @@ function ButtonSection() {
         value={on}
         onChange={(next) => void toggle(next)}
       />
+    </Section>
+  );
+}
+
+function VersionSection({ updates }: { updates: Updates }) {
+  const [asked, setAsked] = useState(false);
+  const note = updates.checking
+    ? 'Buscando…'
+    : updates.next !== null
+      ? `Hay una más nueva, la ${updates.next}.`
+      : asked && updates.error === null
+        ? 'Es la última.'
+        : 'Se actualiza desde su página de GitHub.';
+  return (
+    <Section title="Versión">
+      <View style={styles.row}>
+        <View style={styles.fill}>
+          <Body>{PhoneAgent.getPhoneInfo().appVersion}</Body>
+          <Note>{note}</Note>
+        </View>
+        <Button
+          title="Buscar"
+          disabled={updates.checking || updates.installing}
+          onPress={() => {
+            setAsked(true);
+            void updates.check();
+          }}
+        />
+      </View>
+      {updates.next === null && <ErrorText>{updates.error}</ErrorText>}
     </Section>
   );
 }

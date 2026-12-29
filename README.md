@@ -21,13 +21,17 @@ La primera compilación es la más lenta. Si dice que no encuentra el SDK, defin
 
 ## Instalarla sin computadora
 
-GitHub compila la app con cada cambio en `main`.
+GitHub compila la app con cada cambio en `main` y publica una versión. En el teléfono, abre **Releases** en este repo, baja `ddive.apk` y ábrelo. Android te pedirá permitir instalaciones desde el navegador.
 
-1. En el teléfono, con tu sesión de GitHub abierta, entra a **Actions > APK** y abre la última compilación en verde.
-2. Abajo, en **Artifacts**, baja `ddive.apk` y ábrelo.
-3. Android te pedirá permitir instalaciones desde el navegador.
+Después se actualiza sola: al abrirse busca una versión nueva y muestra **Actualizar**. La primera vez tienes que permitir que Ddive instale apps. También puedes buscar en **Ajustes > Versión**.
 
-Ese APK va firmado con la llave de prueba de Expo, que es pública. Sirve para tu teléfono, no para repartirlo. Si ya tenías instalada la versión por USB y Android no deja actualizar, desinstálala primero.
+Solo instala versiones más nuevas, publicadas en este repo y firmadas con la misma llave que la que tienes. No se actualiza en medio de una tarea.
+
+### La llave de firma
+
+Se crea una sola vez, en tu computadora, con `bash scripts/crear-llave.sh`. Queda en `~/.ddive`, fuera del repo, y en los secretos de GitHub. Guarda una copia: sin ella, las versiones nuevas no se pueden instalar encima de la que tienes.
+
+Mientras el repo no tenga la llave, GitHub no publica versiones. Deja el APK en **Actions > APK > Artifacts**, firmado con la llave de prueba de Expo, que es pública. Para pasar de una llave a otra hay que desinstalar la app una vez.
 
 ## La primera tarea
 
@@ -101,6 +105,7 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
   - `OpenRouter.kt`: lo que se le manda al modelo y cómo se lee su respuesta.
   - `KeyVault.kt` y `Runs.kt`: la llave cifrada y la tarea en curso.
   - `Voice.kt`, `Speech.kt` y `Camera.kt`: dictar, hablar y tomar capturas.
+  - `Release.kt` y `Updater.kt`: buscar, revisar e instalar versiones nuevas.
   - `Launcher.kt`: el botón flotante, y la tarjeta para dar o corregir una tarea.
   - `Gate.kt`, `Approvals.kt` y `Steps.kt`: los frenos, tus permisos y el paso completo.
   - `Control.kt`: Parar, y cuándo te cede el paso.
