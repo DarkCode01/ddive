@@ -2,7 +2,7 @@
 
 Agente personal para Android: lee la pantalla y toca por ti, con el modelo de IA que elijas. Usa OpenRouter con la llave de cada quien; el repo no lleva ninguna.
 
-**Estado: fase 1 de 7.** La app abre, muestra tu modelo de teléfono y saluda desde Kotlin. Todavía no lee la pantalla, no toca nada y no llama a ningún modelo.
+**Estado: fase 2 de 7.** Lee la pantalla y la convierte en una lista numerada. Todavía no toca nada ni llama a ningún modelo.
 
 ## Correrla en tu teléfono
 
@@ -19,7 +19,7 @@ npm run android
 
 La primera compilación es la más lenta. Si dice que no encuentra el SDK, define `ANDROID_HOME` con la carpeta que muestra Android Studio en **Settings > Languages & Frameworks > Android SDK**.
 
-**La fase 1 pasa si** ves el modelo y la versión de Android de tu teléfono, y al tocar **Saludar desde Kotlin** sale "Hola, Jose. Esto viene de Kotlin."
+**La fase 2 pasa si** activas la app en Ajustes > Accesibilidad, tocas **Leer en 5 segundos**, abres el Reloj, vuelves y ves sus botones numerados.
 
 Después de cambiar un archivo `.kt` hay que correr `npm run android` otra vez. Los cambios en TypeScript se ven solos con `npm start`.
 
@@ -28,5 +28,8 @@ Después de cambiar un archivo `.kt` hay que correr `npm run android` otra vez. 
 - `app.config.ts`: nombre de la app e identificador de Android.
 - `src/`: la interfaz, en TypeScript.
 - `modules/phone-agent/src/PhoneAgentModule.ts`: lo que TypeScript puede pedirle a Kotlin.
-- `modules/phone-agent/android/.../PhoneAgentModule.kt`: el lado de Kotlin, con comentarios que lo comparan con TypeScript.
+- `modules/phone-agent/android/.../`: el lado de Kotlin, con comentarios que lo comparan con TypeScript.
+  - `PhoneAgentModule.kt`: las funciones que ve TypeScript.
+  - `AgentService.kt`: el servicio de accesibilidad.
+  - `ScreenReader.kt` y `Screen.kt`: convierten la pantalla en la lista.
 - `android/`: la genera Expo en cada compilación y no se sube. No la edites a mano.

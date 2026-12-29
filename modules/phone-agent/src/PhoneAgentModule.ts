@@ -10,8 +10,12 @@ export type PhoneInfo = {
 
 /** Lo que TypeScript puede pedirle a Kotlin. Cada función existe con el mismo nombre en PhoneAgentModule.kt. */
 declare class PhoneAgentModule extends NativeModule {
-  hello(who: string): string;
   getPhoneInfo(): PhoneInfo;
+  /** true si activaste la app en Ajustes > Accesibilidad. */
+  isServiceOn(): boolean;
+  openAccessibilitySettings(): void;
+  /** Espera unos segundos, para que cambies de app, y devuelve lo que se ve en forma de lista. */
+  readScreen(delaySeconds: number): Promise<string>;
 }
 
 export default requireNativeModule<PhoneAgentModule>('PhoneAgent');

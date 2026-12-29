@@ -18,6 +18,8 @@ const config: ExpoConfig = {
     // Nada de la app (incluida la llave, más adelante) va a las copias de Google.
     allowBackup: false,
   },
+  // Android 11 o más nuevo: es lo mínimo que piden las acciones que usa el agente.
+  plugins: [['expo-build-properties', { android: { minSdkVersion: 30 } }]],
 };
 
 export default config;

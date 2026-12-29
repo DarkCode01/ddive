@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- isAccessibilityTool va en false porque esta app no es una herramienta de accesibilidad.
+     Por eso Android le puede ocultar campos sensibles de otras apps, y está bien así. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/phone_agent_description"
+    android:isAccessibilityTool="false"
+    android:notificationTimeout="50" />
