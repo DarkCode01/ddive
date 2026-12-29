@@ -79,4 +79,22 @@ class OpenRouterTest {
       "<html>"
     ).forEach { assertThrows(BrainError::class.java) { OpenRouter.parseResponse(it) } }
   }
+
+  @Test
+  fun `la captura va después del texto, y solo entonces existe tap_at`() {
+    fun toolNames(turn: Turn): List<String> = request(turn).getJSONArray("tools").let { tools ->
+      (0 until tools.length()).map { tools.getJSONObject(it).getJSONObject("function").getString("name") }
+    }
+    val without = Turn("Algo", emptyList(), screen, listOf(clock), canLook = true)
+    assertTrue("look" in toolNames(without) && "tap_at" !in toolNames(without))
+
+    val with = without.copy(picture = Picture("AAAA", 100, 200, Bounds(0, 0, 1000, 2000)))
+    assertTrue("tap_at" in toolNames(with))
+    val content = request(with).getJSONArray("messages").getJSONObject(1).getJSONArray("content")
+    assertEquals("text", content.getJSONObject(0).getString("type"))
+    assertEquals(
+      "data:image/jpeg;base64,AAAA",
+      content.getJSONObject(1).getJSONObject("image_url").getString("url")
+    )
+  }
 }

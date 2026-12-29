@@ -10,6 +10,9 @@ interface Phone {
   fun perform(action: Action): String?
 
   fun settle()
+
+  /** Una captura de la última lectura, o null si no se puede. */
+  fun capture(): Picture?
 }
 
 interface Human {
@@ -71,6 +74,7 @@ class Steps(private val phone: Phone, private val gate: Gate, private val human:
     }
     if (seen == null || now == null || seen.packageName != now.packageName) return null
     if (action is Action.PressEnter) return action.takeIf { fieldsOf(seen) == fieldsOf(now) }
+    if (action is Action.TapAt) return action.takeIf { seen.elements == now.elements }
     val id = action.targetId ?: return action
     val target = seen.find(id) ?: return null
     return now.sameAs(target)?.let { action.withTarget(it.id) }

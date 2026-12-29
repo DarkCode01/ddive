@@ -5,7 +5,27 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import org.json.JSONObject
 import kotlin.concurrent.thread
+
+/** Lo que pide TypeScript al empezar una tarea. */
+data class TaskRequest(
+  val task: String,
+  val model: String,
+  val reasoning: Boolean,
+  /** Permite capturas. */
+  val look: Boolean,
+  /** Dice el resultado en voz alta. */
+  val speak: Boolean
+) {
+  constructor(json: JSONObject) : this(
+    json.getString("task"),
+    json.getString("model"),
+    json.optBoolean("reasoning"),
+    json.optBoolean("look"),
+    json.optBoolean("speak")
+  )
+}
 
 /**
  * El servicio que Android conecta cuando activas la app en Ajustes > Accesibilidad.
@@ -15,6 +35,9 @@ class AgentService : AccessibilityService(), Phone, Human {
   // `by lazy` crea el valor la primera vez que se usa.
   private val reader by lazy { ScreenReader(this) }
   private val hands by lazy { Hands(this) }
+
+  private val camera by lazy { Camera(this) }
+  private val speaker = lazy { Speaker(this) }
 
   private val overlay by lazy { Overlay(this) { stop() } }
 
@@ -45,6 +68,7 @@ class AgentService : AccessibilityService(), Phone, Human {
 
   override fun onDestroy() {
     instance = null
+    if (speaker.isInitialized()) speaker.value.close()
     super.onDestroy()
   }
 
@@ -72,19 +96,20 @@ class AgentService : AccessibilityService(), Phone, Human {
   }
 
   /** Corre la tarea en su propio hilo. Lo que va pasando queda en Runs. false si ya hay una en curso. */
-  fun startTask(task: String, model: String, canReason: Boolean, key: String): Boolean {
-    if (!Runs.start(task, model)) return false
+  fun startTask(request: TaskRequest, key: String): Boolean {
+    if (!Runs.start(request.task, request.model)) return false
     begin("Empezando")
     thread(name = "agente") {
       val outcome = try {
         val allowed = Store(this).allowedPackages
         val apps = installedApps(this).filter { it.packageName in allowed && !Gate.isForbidden(it) }
-        val openRouter = OpenRouter(key, model, canReason).also { brain = it }
-        val loop = AgentLoop(this, this, openRouter, Gate(packageName, allowed), apps) { line ->
+        val openRouter = OpenRouter(key, request.model, request.reasoning).also { brain = it }
+        val gate = Gate(packageName, allowed)
+        val loop = AgentLoop(this, this, openRouter, gate, apps, canLook = request.look) { line ->
           Runs.add(line)
           overlay.showStatus(line)
         }
-        loop.run(task)
+        loop.run(request.task)
       } catch (error: Exception) {
         // Pase lo que pase, la tarea se cierra y la barra se quita.
         if (stopped) Outcome(Status.STOPPED, "Lo paraste.", 0, 0.0, 0.0)
@@ -93,6 +118,7 @@ class AgentService : AccessibilityService(), Phone, Human {
       brain = null
       Runs.finish(outcome)
       overlay.showResult(outcome.message)
+      if (request.speak) speaker.value.say(outcome.message)
     }
     return true
   }
@@ -100,8 +126,12 @@ class AgentService : AccessibilityService(), Phone, Human {
   override fun choose(question: String, options: List<String>): String? =
     overlay.ask("Necesito saber algo", question, options) { stopped }?.let { options[it] }
 
-  override fun approve(what: String, reason: String): Boolean =
-    overlay.ask("¿Me das permiso?", "$what: $reason.", listOf("Permitir", "No")) { stopped } == 0
+  override fun approve(what: String, reason: String): Boolean {
+    val answer = overlay.ask("¿Me das permiso?", "$what: $reason.", listOf("Permitir", "No")) { stopped }
+    // La tarjeta tarda un momento en irse, y un gesto no debe caer sobre ella.
+    Thread.sleep(300)
+    return answer == 0
+  }
 
   /** null si el teléfono está bloqueado o no hay una app al frente. */
   override fun read(): Screen? {
@@ -109,6 +139,8 @@ class AgentService : AccessibilityService(), Phone, Human {
     snapshot = if (locked) null else reader.read()
     return snapshot?.screen
   }
+
+  override fun capture(): Picture? = snapshot?.let { camera.capture(it.windowId, it.window) }
 
   override fun perform(action: Action): String? = hands.perform(action, snapshot)
 

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { TextInput } from 'react-native';
+import { PermissionsAndroid, TextInput } from 'react-native';
 
 import PhoneAgent, { type Run } from '../../modules/phone-agent';
 import { useChosenModel } from '../models';
-import { costText, useRun } from '../runs';
+import { costText, useRun, useStartTask } from '../runs';
 import { useHasKey } from '../storage';
 import { Body, Button, Card, ErrorText, messageOf, styles } from '../ui';
 
@@ -15,14 +15,33 @@ export function TaskScreen() {
   const [model] = useChosenModel();
   const hasKey = useHasKey();
   const run = useRun();
+  const startTask = useStartTask();
+  const [listening, setListening] = useState(false);
   const running = run?.running ?? false;
 
   function start() {
     setError(null);
     try {
-      PhoneAgent.startTask(task.trim(), model.id, model.reasoning);
+      startTask(task.trim());
     } catch (caught) {
       setError(messageOf(caught));
+    }
+  }
+
+  async function dictate() {
+    setError(null);
+    const permission = await PermissionsAndroid.request('android.permission.RECORD_AUDIO');
+    if (permission !== 'granted') {
+      setError('Sin el permiso del micrófono no puedo oírte.');
+      return;
+    }
+    setListening(true);
+    try {
+      setTask(await PhoneAgent.listen());
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setListening(false);
     }
   }
 
@@ -41,7 +60,15 @@ export function TaskScreen() {
         {running ? (
           <Button kind="danger" title="Parar" onPress={() => PhoneAgent.stopTask()} />
         ) : (
-          <Button title="Empezar" disabled={!hasKey || task.trim() === ''} onPress={start} />
+          <>
+            <Button
+              kind="plain"
+              title={listening ? 'Te escucho…' : 'Dictar'}
+              disabled={listening}
+              onPress={() => void dictate()}
+            />
+            <Button title="Empezar" disabled={!hasKey || listening || task.trim() === ''} onPress={start} />
+          </>
         )}
         <Body quiet>{hasKey ? `Con ${model.name}` : 'Falta tu llave de OpenRouter. Ponla en Ajustes.'}</Body>
         <ErrorText>{error}</ErrorText>

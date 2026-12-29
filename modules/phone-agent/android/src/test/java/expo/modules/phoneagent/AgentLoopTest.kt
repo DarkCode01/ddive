@@ -28,6 +28,16 @@ class AgentLoopTest {
   private fun loop(phone: Phone, brain: Brain, human: Human = FakeHuman(), limits: Limits = Limits()) =
     AgentLoop(phone, human, brain, gate, listOf(clock), limits)
 
+  private val names = listOf("Alarma", "Reloj", "Temporizador", "Cronómetro")
+  private val full = open.copy(elements = names.mapIndexed { index, name -> Element(index + 1, Role.BUTTON, name, spot) })
+  private val drawing = open.copy(elements = emptyList())
+  private val picture = Picture("AAAA", 100, 200, Bounds(0, 0, 1000, 2000))
+
+  private fun seeing(phone: FakePhone, brain: Brain, human: Human = FakeHuman()): AgentLoop {
+    phone.picture = picture
+    return AgentLoop(phone, human, brain, gate, listOf(clock), canLook = true)
+  }
+
   @Test
   fun `abre la app, toca y termina`() {
     val phone = FakePhone(own, own, open, open)
@@ -120,5 +130,62 @@ class AgentLoopTest {
   @Test
   fun `teléfono bloqueado`() {
     assertEquals(Status.FAILED, loop(FakePhone(null), FakeBrain("home" to "{}")).run("Algo").status)
+  }
+
+  @Test
+  fun `sin permiso de capturas no se toma ninguna`() {
+    val phone = FakePhone(drawing).apply { picture = this@AgentLoopTest.picture }
+    val brain = FakeBrain("look" to "{}", "done" to """{"success": false, "summary": "No."}""")
+    loop(phone, brain).run("Mira")
+    assertEquals(0, phone.captures)
+    assertTrue(brain.turns.all { it.picture == null })
+  }
+
+  @Test
+  fun `la captura va cuando la pide, y solo en ese turno`() {
+    val phone = FakePhone(full)
+    val brain = FakeBrain("look" to "{}", "scroll" to """{"direction": "down"}""", "done" to """{"success": true, "summary": "Sí."}""")
+    seeing(phone, brain).run("Mira")
+    assertEquals(listOf(false, true, false), brain.turns.map { it.picture != null })
+  }
+
+  @Test
+  fun `nunca captura una pantalla con contraseña ni una app que no marcaste`() {
+    val login = open.copy(elements = listOf(Element(1, Role.FIELD, "Clave", spot, password = true)))
+    val brain = FakeBrain("look" to "{}", "done" to """{"success": false, "summary": "No."}""")
+    val phone = FakePhone(login)
+    seeing(phone, brain).run("Entra")
+    val other = FakePhone(own)
+    seeing(other, FakeBrain("look" to "{}", "done" to """{"success": false, "summary": "No."}""")).run("Mira")
+    assertEquals(0, phone.captures + other.captures)
+  }
+
+  @Test
+  fun `tocar un punto siempre pide permiso y usa las medidas reales`() {
+    val touch = "tap_at" to """{"x": 50, "y": 20, "what": "ficha roja"}"""
+    val done = "done" to """{"success": true, "summary": "Sí."}"""
+    val refused = FakePhone(drawing)
+    val human = FakeHuman()
+    seeing(refused, FakeBrain(touch, done), human).run("Juega")
+    assertTrue(refused.done.isEmpty())
+    assertEquals(1, human.asked.size)
+
+    val approved = FakePhone(drawing)
+    seeing(approved, FakeBrain(touch, done), FakeHuman(answer = true)).run("Juega")
+    assertEquals(listOf(Action.TapAt(500, 200, "ficha roja")), approved.done)
+  }
+
+  @Test
+  fun `no toca un punto fuera de la captura, sin captura, ni donde dice pagar`() {
+    val done = "done" to """{"success": false, "summary": "No."}"""
+    val yes = FakeHuman(answer = true)
+    val outside = FakePhone(drawing)
+    seeing(outside, FakeBrain("tap_at" to """{"x": 500, "y": 20, "what": "a"}""", done), yes).run("Toca")
+    val blind = FakePhone(drawing)
+    loop(blind, FakeBrain("tap_at" to """{"x": 5, "y": 20, "what": "a"}""", done), yes).run("Toca")
+    val shop = FakePhone(drawing)
+    seeing(shop, FakeBrain("tap_at" to """{"x": 5, "y": 20, "what": "botón Pagar"}""", done), yes).run("Toca")
+    assertTrue((outside.done + blind.done + shop.done).isEmpty())
+    assertTrue(yes.asked.isEmpty())
   }
 }

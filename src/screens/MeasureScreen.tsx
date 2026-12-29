@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import tasks from '../../evals/tasks.json';
 import PhoneAgent, { type Run } from '../../modules/phone-agent';
 import { type Model, useChosenModel } from '../models';
-import { costText, useRun } from '../runs';
+import { costText, useRun, useStartTask } from '../runs';
 import { useHasKey, useStored } from '../storage';
 import { Body, Button, Card, colors, ErrorText, messageOf } from '../ui';
 
@@ -31,6 +31,7 @@ export function MeasureScreen() {
   const [model] = useChosenModel();
   const hasKey = useHasKey();
   const run = useRun();
+  const startTask = useStartTask();
 
   const doneIds = new Set(results.filter((result) => result.modelId === model.id).map((result) => result.taskId));
   const next = tasks.find((task) => !doneIds.has(task.id));
@@ -40,7 +41,7 @@ export function MeasureScreen() {
   function start(task: (typeof tasks)[number]) {
     setError(null);
     try {
-      PhoneAgent.startTask(task.task, model.id, model.reasoning);
+      startTask(task.task);
       const started = JSON.parse(PhoneAgent.getRun() ?? 'null') as Run | null;
       if (started) setCurrent({ runId: started.id, taskId: task.id, model });
     } catch (caught) {

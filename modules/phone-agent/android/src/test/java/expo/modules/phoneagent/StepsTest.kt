@@ -18,6 +18,14 @@ class FakePhone(vararg screens: Screen?) : Phone {
   }
 
   override fun settle() {}
+
+  var picture: Picture? = null
+  var captures = 0
+
+  override fun capture(): Picture? {
+    captures++
+    return picture
+  }
 }
 
 class FakeHuman(private val answer: Boolean = false, override var stopped: Boolean = false) : Human {

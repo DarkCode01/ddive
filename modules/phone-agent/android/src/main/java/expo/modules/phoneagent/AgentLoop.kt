@@ -8,7 +8,11 @@ data class Turn(
   val history: List<String>,
   /** null cuando lo que se ve es de una app que no marcaste: el modelo no recibe su contenido. */
   val screen: Screen?,
-  val apps: List<App>
+  val apps: List<App>,
+  /** Si puede pedir una captura con `look`. */
+  val canLook: Boolean = false,
+  /** La captura, si la hay en este turno. */
+  val picture: Picture? = null
 )
 
 /** Lo que el modelo pidió. `args` es null si no mandó JSON válido, y `tool` es "" si no llamó a ninguna. */
@@ -41,6 +45,8 @@ class AgentLoop(
   private val gate: Gate,
   private val apps: List<App>,
   private val limits: Limits = Limits(),
+  /** Permite capturas. Hace falta que el modelo acepte imágenes. */
+  private val canLook: Boolean = false,
   private val clock: () -> Long = System::currentTimeMillis,
   /** Recibe una línea por cada cosa que pasa, para mostrarla en vivo. */
   private val log: (String) -> Unit = {}
@@ -52,6 +58,7 @@ class AgentLoop(
   private var stepCount = 0
   private var costUsd = 0.0
   private var failuresInARow = 0
+  private var askedToLook = false
 
   fun run(task: String): Outcome {
     startedAt = clock()
@@ -63,8 +70,9 @@ class AgentLoop(
 
       stepCount++
       val visible = if (gate.canSee(screen)) screen else null
+      val picture = visible?.let(::pictureOf)
       val decision = try {
-        brain.next(Turn(task, history, visible, apps))
+        brain.next(Turn(task, history, visible, apps, canLook, picture))
       } catch (error: BrainError) {
         return if (human.stopped) stopped() else end(Status.FAILED, error.message.orEmpty())
       }
@@ -72,14 +80,15 @@ class AgentLoop(
       if (human.stopped) return stopped()
 
       val action = try {
-        understand(decision)
+        understand(decision, picture)
       } catch (error: BadAction) {
         remember(decision, "Paso inválido", error.message.orEmpty(), failed = true)
         continue
       }
 
+      if (action is Action.Done) return end(if (action.success) Status.DONE else Status.FAILED, action.summary)
+      if (goingInCircles(action, screen)) return end(Status.FAILED, "Me quedé dando vueltas en el mismo paso.")
       when (action) {
-        is Action.Done -> return end(if (action.success) Status.DONE else Status.FAILED, action.summary)
         is Action.AskUser -> {
           log(action.describe(null))
           val answer = human.choose(action.question, action.options)
@@ -87,10 +96,15 @@ class AgentLoop(
           remember(decision, action.describe(null), answer?.let { "respondió \"$it\"" } ?: "no respondió", answer == null)
           continue
         }
+        Action.Look -> {
+          val possible = canLook && visible != null && !visible.hasPassword
+          askedToLook = possible
+          remember(decision, action.describe(null), if (possible) "va en este turno" else "aquí no se puede", !possible)
+          continue
+        }
         else -> {}
       }
 
-      if (goingInCircles(action, screen)) return end(Status.FAILED, "Me quedé dando vueltas en el mismo paso.")
       val what = action.describe(visible)
       when (val result = steps.run(action, screen)) {
         StepResult.Done -> remember(decision, what, "hecho", failed = false)
@@ -102,10 +116,22 @@ class AgentLoop(
     }
   }
 
-  private fun understand(decision: Decision): Action {
+  /** La captura cuesta más que el texto: va solo si el modelo la pidió o si la lista viene casi vacía. */
+  private fun pictureOf(screen: Screen): Picture? {
+    val named = screen.elements.count { it.label.isNotEmpty() }
+    val wanted = canLook && !screen.hasPassword && (askedToLook || named < FEW_NAMES)
+    askedToLook = false
+    return if (wanted) phone.capture() else null
+  }
+
+  private fun understand(decision: Decision, picture: Picture?): Action {
     if (decision.tool.isEmpty()) throw BadAction("Hay que responder llamando a una herramienta.")
     val args = decision.args ?: throw BadAction("Los argumentos no son JSON válido.")
-    return parseAction(decision.tool, args, apps)
+    val action = parseAction(decision.tool, args, apps)
+    if (action !is Action.TapAt) return action
+    if (picture == null) throw BadAction("tap_at necesita una captura. Pídela con look.")
+    val (x, y) = picture.toScreen(action.x, action.y) ?: throw BadAction("Ese punto está fuera de la captura.")
+    return action.copy(x = x, y = y)
   }
 
   private fun limitReached(): String? = when {
@@ -136,4 +162,8 @@ class AgentLoop(
 
   private fun end(status: Status, message: String) =
     Outcome(status, message, stepCount, costUsd, (clock() - startedAt) / 1000.0)
+
+  private companion object {
+    const val FEW_NAMES = 4
+  }
 }

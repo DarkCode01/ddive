@@ -44,6 +44,7 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
       is Action.PressEnter -> checkEnter(screen)
       is Action.Type -> checkType(action, screen)
       is Action.Tap -> checkTap(action, screen)
+      is Action.TapAt -> checkTapAt(action, screen)
       else -> Verdict.Allow
     }
   }
@@ -68,6 +69,13 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
     if (hasWord(target, DELICATE)) return Verdict.Ask("puede enviar, borrar, publicar o aceptar algo")
     if (target.label.isEmpty() && target.role != Role.FIELD) return Verdict.Ask("ese botón no tiene nombre")
     return Verdict.Allow
+  }
+
+  // En una captura no hay nombres que revisar, así que siempre pregunta.
+  private fun checkTapAt(action: Action.TapAt, screen: Screen): Verdict {
+    val money = screen.elements.any { it.bounds.contains(action.x, action.y) && hasWord(it, MONEY) }
+    if (money || wordsOf(action.what).any { it in MONEY }) return Verdict.Deny("parece un pago o una compra")
+    return Verdict.Ask("es un botón que no puedo identificar")
   }
 
   /**

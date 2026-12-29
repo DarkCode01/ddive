@@ -91,8 +91,9 @@ class PhoneAgentModule : Module() {
       inBackground(promise) { OpenRouter.checkKey(savedKey()) }
     }
 
-    Function("startTask") { task: String, model: String, canReason: Boolean ->
-      if (!service().startTask(task, model, canReason, savedKey())) {
+    // `request` es un TaskRequest en JSON.
+    Function("startTask") { request: String ->
+      if (!service().startTask(TaskRequest(JSONObject(request)), savedKey())) {
         throw IllegalStateException("Ya hay una tarea en curso.")
       }
     }
@@ -100,6 +101,13 @@ class PhoneAgentModule : Module() {
     Function("stopTask") { AgentService.instance?.stop() }
 
     Function("getRun") { Runs.json() }
+
+    AsyncFunction("listen") { promise: Promise ->
+      Listener(context).listen(
+        onText = { promise.resolve(it) },
+        onError = { promise.reject("ERR_PHONE_AGENT", it, null) }
+      )
+    }
 
     // Prueba una acción sin modelo, pero con los frenos puestos. `request` es JSON, como {"tool":"tap","id":3}.
     AsyncFunction("tryAction") { request: String, delaySeconds: Int, promise: Promise ->

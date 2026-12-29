@@ -9,6 +9,8 @@ data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) 
   val centerX get() = (left + right) / 2
   val centerY get() = (top + bottom) / 2
   val isEmpty get() = right <= left || bottom <= top
+
+  fun contains(x: Int, y: Int) = x in left until right && y in top until bottom
 }
 
 enum class Role(val word: String) {

@@ -1,9 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- Android solo deja ver las apps que se declaran aquí: las que tienen ícono para abrirse. -->
+  <!-- Para dictar una tarea. Se pide la primera vez que tocas Dictar. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+  <!-- Android solo deja ver las apps que se declaran aquí: las que tienen ícono para abrirse,
+       el reconocedor de voz y el motor que lee en voz alta. -->
   <queries>
     <intent>
       <action android:name="android.intent.action.MAIN" />
       <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
     </intent>
   </queries>
 

@@ -22,6 +22,18 @@ export type ActionRequest =
   | { tool: 'scroll'; id?: number; direction: 'up' | 'down' }
   | { tool: 'press_enter' | 'back' | 'home' };
 
+/** Lo que hace falta para empezar una tarea. */
+export type TaskRequest = {
+  task: string;
+  model: string;
+  /** Si el modelo acepta el ajuste de razonamiento. */
+  reasoning: boolean;
+  /** Permite mandar capturas. Hace falta que el modelo acepte imágenes. */
+  look: boolean;
+  /** Dice el resultado en voz alta. */
+  speak: boolean;
+};
+
 export type Outcome = {
   status: 'done' | 'failed' | 'stopped';
   message: string;
@@ -67,11 +79,13 @@ declare class PhoneAgentModule extends NativeModule<Events> {
   clearKey(): void;
   /** Dólares que quedan del tope de la llave, o null si no tiene tope. Falla si la llave no sirve. */
   checkKey(): Promise<number | null>;
-  /** Empieza una tarea. Falla si falta la llave, el permiso, o si ya hay otra en curso. */
-  startTask(task: string, model: string, canReason: boolean): void;
+  /** Empieza una tarea. Falla si falta la llave, el permiso, o si ya hay otra en curso. `request` es un TaskRequest en JSON. */
+  startTask(request: string): void;
   stopTask(): void;
   /** Un Run en JSON, o null si no se ha corrido nada. */
   getRun(): string | null;
+  /** Escucha una frase y la devuelve. Necesita el permiso del micrófono. */
+  listen(): Promise<string>;
   /** Espera, lee la pantalla y hace una acción. `request` es un ActionRequest en JSON. */
   tryAction(request: string, delaySeconds: number): Promise<string>;
 }

@@ -30,6 +30,12 @@ sealed interface Action {
   /** Preguntarte algo que solo tú sabes, con botones para responder. */
   data class AskUser(val question: String, val options: List<String>) : Action
 
+  /** Pedir una captura para el próximo turno. */
+  data object Look : Action
+
+  /** Tocar un punto, cuando lo que se busca no está en la lista. `what` es lo que el modelo dice que hay ahí. */
+  data class TapAt(val x: Int, val y: Int, val what: String) : Action
+
   data class Done(val success: Boolean, val summary: String) : Action
 }
 
@@ -65,6 +71,11 @@ fun parseAction(tool: String, args: JSONObject, apps: List<App>): Action = when 
     val options = (0 until (given?.length() ?: 0)).map { given!!.getString(it) }.filter { it.isNotBlank() }.take(3)
     Action.AskUser(question, if (options.size < 2) listOf("Sí", "No") else options)
   }
+  "look" -> Action.Look
+  "tap_at" -> {
+    if (args.isNull("x") || args.isNull("y")) throw BadAction("Faltan x o y.")
+    Action.TapAt(args.optInt("x", -1), args.optInt("y", -1), args.optString("what").trim().take(80))
+  }
   "done" -> Action.Done(args.optBoolean("success"), args.optString("summary").trim().ifEmpty { "Sin resumen." })
   else -> throw BadAction("La herramienta \"$tool\" no existe.")
 }
@@ -92,6 +103,8 @@ fun Action.describe(screen: Screen?): String {
     is Action.OpenApp -> "Abrir ${app.label}"
     is Action.Wait -> "Esperar $seconds s"
     is Action.AskUser -> "Preguntarte: $question"
+    Action.Look -> "Mirar una captura"
+    is Action.TapAt -> "Tocar un punto donde el modelo ve \"${what.ifEmpty { "algo" }}\""
     is Action.Done -> "Terminar"
   }
 }

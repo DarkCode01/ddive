@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-nati
 
 import PhoneAgent, { type InstalledApp } from '../../modules/phone-agent';
 import { priceOf, useChosenModel, useModels } from '../models';
+import { useOptions } from '../runs';
 import { clearKey, saveKey, useHasKey } from '../storage';
 import { Body, Button, Card, colors, ErrorText, messageOf, styles } from '../ui';
 
@@ -22,6 +23,7 @@ export function SettingsScreen() {
     <>
       <KeyCard />
       <ModelCard />
+      <OptionsCard />
       <AppsCard />
     </>
   );
@@ -95,6 +97,42 @@ function KeyCard() {
       )}
       {status !== null && <Body quiet>{status}</Body>}
       <ErrorText>{error}</ErrorText>
+    </Card>
+  );
+}
+
+function OptionsCard() {
+  const [options, setOptions] = useOptions();
+  const [model] = useChosenModel();
+  const enoughAndroid = PhoneAgent.getPhoneInfo().apiLevel >= 34;
+  const why = !enoughAndroid
+    ? 'Necesita Android 14 o más nuevo.'
+    : !model.images
+      ? `${model.name} no acepta imágenes.`
+      : 'Manda una imagen de la app abierta cuando el texto no alcanza. Cuesta más, y puede mostrar cosas que la lista de texto omite.';
+
+  return (
+    <Card title="Voz y capturas">
+      <View style={local.row}>
+        <Text style={[styles.body, local.name]}>Decir el resultado en voz alta</Text>
+        <Switch
+          accessibilityLabel="Decir el resultado en voz alta"
+          onValueChange={(speak) => setOptions({ ...options, speak })}
+          value={options.speak}
+        />
+      </View>
+      <View style={local.row}>
+        <View style={local.name}>
+          <Text style={styles.body}>Permitir capturas</Text>
+          <Text style={local.note}>{why}</Text>
+        </View>
+        <Switch
+          accessibilityLabel="Permitir capturas"
+          disabled={!enoughAndroid || !model.images}
+          onValueChange={(look) => setOptions({ ...options, look })}
+          value={options.look && enoughAndroid && model.images}
+        />
+      </View>
     </Card>
   );
 }

@@ -116,8 +116,8 @@ class OpenRouter(
     fun buildRequest(model: String, canReason: Boolean, turn: Turn): JSONObject {
       val request = JSONObject()
         .put("model", model)
-        .put("messages", JSONArray().put(message("system", INSTRUCTIONS)).put(message("user", describe(turn))))
-        .put("tools", tools(turn.apps))
+        .put("messages", JSONArray().put(message("system", INSTRUCTIONS)).put(message("user", contentOf(turn))))
+        .put("tools", tools(turn))
         .put("tool_choice", "auto")
         .put("max_tokens", 4000)
         // Solo proveedores que no recolecten datos y que acepten todo lo que se pide.
@@ -126,7 +126,17 @@ class OpenRouter(
       return request
     }
 
-    private fun message(role: String, content: String) = JSONObject().put("role", role).put("content", content)
+    private fun message(role: String, content: Any) = JSONObject().put("role", role).put("content", content)
+
+    /** Solo texto, o el texto y después la captura. */
+    private fun contentOf(turn: Turn): Any {
+      val text = describe(turn)
+      val picture = turn.picture ?: return text
+      val url = JSONObject().put("url", "data:image/jpeg;base64,${picture.jpegBase64}")
+      return JSONArray()
+        .put(JSONObject().put("type", "text").put("text", text))
+        .put(JSONObject().put("type", "image_url").put("image_url", url))
+    }
 
     private val INSTRUCTIONS = """
       Manejas el teléfono Android de una persona para hacer la tarea que te pide. En cada turno recibes la tarea, lo que ya se hizo y lo que se ve ahora. Responde siempre llamando a una sola herramienta: el siguiente paso.
@@ -151,12 +161,13 @@ class OpenRouter(
         else harmless(turn.screen.asText())
       )
       append("</pantalla>")
+      if (turn.picture != null) append("\n\nLa captura de esta pantalla mide ${turn.picture.width}x${turn.picture.height} píxeles.")
     }
 
     /** Evita que un texto de la pantalla cierre la etiqueta y se haga pasar por otra parte del mensaje. */
     private fun harmless(text: String) = text.replace('<', '‹').replace('>', '›')
 
-    private fun tools(apps: List<App>): JSONArray {
+    private fun tools(turn: Turn): JSONArray {
       val id = "id" to property("integer", "Número del elemento en la pantalla actual.")
       val tools = JSONArray()
         .put(tool("tap", "Toca un elemento.", mapOf(id), listOf("id")))
@@ -200,8 +211,24 @@ class OpenRouter(
             listOf("success", "summary")
           )
         )
-      if (apps.isNotEmpty()) {
-        val names = JSONArray(apps.map { it.label }.distinct())
+      if (turn.canLook) {
+        tools.put(tool("look", "Pide una captura para el próximo turno, si la lista no alcanza para entender la pantalla."))
+      }
+      if (turn.picture != null) {
+        tools.put(
+          tool(
+            "tap_at", "Toca un punto de la captura. Úsala solo si lo que buscas no está en la lista: la persona tiene que aprobarlo.",
+            mapOf(
+              "x" to property("integer", "Píxeles desde la izquierda de la captura."),
+              "y" to property("integer", "Píxeles desde arriba de la captura."),
+              "what" to property("string", "Qué hay en ese punto.")
+            ),
+            listOf("x", "y", "what")
+          )
+        )
+      }
+      if (turn.apps.isNotEmpty()) {
+        val names = JSONArray(turn.apps.map { it.label }.distinct())
         tools.put(
           tool("open_app", "Abre una app.", mapOf("name" to property("string", "Cuál.").put("enum", names)), listOf("name"))
         )

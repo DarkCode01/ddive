@@ -9,25 +9,31 @@ import android.view.accessibility.AccessibilityWindowInfo
 class ScreenReader(private val service: AccessibilityService) {
 
   /** Una lectura: la pantalla que se le muestra al modelo y el nodo real detrás de cada número. */
-  class Snapshot(val screen: Screen, private val nodes: Map<Int, AccessibilityNodeInfo>) {
+  class Snapshot(
+    val screen: Screen,
+    private val nodes: Map<Int, AccessibilityNodeInfo>,
+    val windowId: Int,
+    val window: Bounds
+  ) {
     fun node(id: Int): AccessibilityNodeInfo? = nodes[id]
   }
 
   fun read(): Snapshot? {
     // `?: return null` sale de la función si no hay nada, como `if (!root) return null`.
-    val root = frontRoot() ?: return null
+    val front = frontWindow() ?: return null
+    val root = front.root ?: return null
     val walk = Walk()
     walk.visit(root, depth = 0, insideClickable = false)
     val packageName = root.packageName?.toString().orEmpty()
     val screen = Screen(packageName, appName(packageName), walk.elements, walk.cut)
-    return Snapshot(screen, walk.nodes)
+    val window = Rect().also { front.getBoundsInScreen(it) }.toBounds()
+    return Snapshot(screen, walk.nodes, front.id, window)
   }
 
   /** La ventana de la app que está al frente. Deja fuera el teclado, la barra de estado y nuestro propio botón. */
-  private fun frontRoot(): AccessibilityNodeInfo? {
+  private fun frontWindow(): AccessibilityWindowInfo? {
     val apps = service.windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-    val front = apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused } ?: apps.maxByOrNull { it.layer }
-    return front?.root
+    return apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused } ?: apps.maxByOrNull { it.layer }
   }
 
   private fun appName(packageName: String): String = try {
@@ -51,7 +57,7 @@ class ScreenReader(private val service: AccessibilityService) {
         return
       }
 
-      val bounds = Rect().also { node.getBoundsInScreen(it) }.let { Bounds(it.left, it.top, it.right, it.bottom) }
+      val bounds = Rect().also { node.getBoundsInScreen(it) }.toBounds()
       val role = roleOf(node)
       val ownText = clean(node.contentDescription) ?: clean(node.text)
       // El texto dentro de un botón ya sale en el nombre del botón: no se repite.
@@ -132,3 +138,6 @@ class ScreenReader(private val service: AccessibilityService) {
     const val MAX_LABEL = 120
   }
 }
+
+// Una función de extensión: agrega `.toBounds()` a Rect sin tocar su clase.
+private fun Rect.toBounds() = Bounds(left, top, right, bottom)

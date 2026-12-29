@@ -20,6 +20,7 @@ class Hands(private val service: AccessibilityService) {
   /** null si salió bien; si no, por qué no se pudo. */
   fun perform(action: Action, snapshot: ScreenReader.Snapshot?): String? = when (action) {
     is Action.Tap -> withNode(snapshot, action.id) { tap(it, snapshot?.screen?.find(action.id)?.bounds) }
+    is Action.TapAt -> tapAt(action.x, action.y)
     is Action.Type -> withNode(snapshot, action.id) { type(it, action.text) }
     Action.PressEnter -> pressEnter()
     is Action.Scroll -> scroll(action, snapshot)
@@ -31,7 +32,7 @@ class Hands(private val service: AccessibilityService) {
       null
     }
     // Estas no tocan el teléfono: las atiende AgentLoop.
-    is Action.AskUser, is Action.Done -> null
+    is Action.AskUser, Action.Look, is Action.Done -> null
   }
 
   // `inline` copia la función donde se usa; aquí permite pasar la lambda sin costo.
