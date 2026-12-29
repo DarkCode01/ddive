@@ -22,7 +22,11 @@ ONLY = sys.argv[2:]
 
 
 def adb(*args: str) -> str:
-    return subprocess.run(["adb", *args], capture_output=True, text=True, check=False).stdout
+    try:
+        return subprocess.run(["adb", *args], capture_output=True, text=True, check=False, timeout=90).stdout
+    except subprocess.TimeoutExpired:
+        print("adb no respondió:", *args, flush=True)
+        return ""
 
 
 def shell(command: str) -> str:
@@ -41,7 +45,7 @@ def quoted(text: str) -> str:
 
 def photo(name: str, wait: float = 1.2) -> None:
     time.sleep(wait)
-    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=True).stdout
+    raw = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, check=True, timeout=60).stdout
     image = Image.open(io.BytesIO(raw)).convert("RGB")
     OUT.mkdir(exist_ok=True)
     image.save(OUT / f"{name}.png")
@@ -146,7 +150,7 @@ def task() -> None:
 
 
 def main() -> None:
-    adb("install", "-r", "-g", sys.argv[1])
+    print(adb("install", "-r", "-g", sys.argv[1]), flush=True)
     # Un teléfono de 390 por 844, como el de los dibujos.
     shell("wm size 1170x2532")
     shell("wm density 480")

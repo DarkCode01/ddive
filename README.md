@@ -35,9 +35,11 @@ Mientras el repo no tenga la llave, GitHub no publica versiones. Deja el APK en 
 
 ## La primera tarea
 
-1. En **Ajustes**, activa el permiso de accesibilidad, pon tu llave de OpenRouter, elige el modelo y marca el Reloj.
-2. En **Tarea**, escribe «Pon una alarma para mañana a las 7» y toca **Empezar**.
-3. Mira cómo lo hace. La barra de arriba dice cada paso, y **Parar** lo corta.
+1. La app te lleva por tres pasos: el permiso de accesibilidad, tu llave de OpenRouter y las apps que puede usar. Marca el Reloj.
+2. Toca el micrófono y di «Pon una alarma para mañana a las 7», o escríbelo. Revisa el texto y toca **Empezar**.
+3. Mira cómo lo hace. La barra de abajo dice cada paso, y **Parar** lo corta.
+
+El modelo se cambia en **Ajustes > Modelo**. Las últimas tareas quedan en el inicio, y tocar una la repite.
 
 Crea la llave solo para esta app y ponle un tope de gasto en OpenRouter. Cada tarea se detiene sola a los 25 pasos, a los 5 minutos o a los US$0.50.
 
@@ -45,35 +47,41 @@ Crea la llave solo para esta app y ponle un tope de gasto en OpenRouter. Cada ta
 
 ## El botón flotante
 
-Se activa en **Ajustes > Botón flotante**. Queda encima de cualquier app: tócalo, escribe o dicta la tarea y toca **Empezar**. Puedes arrastrarlo, y se esconde mientras Ddive trabaja y con el teléfono bloqueado.
+Se activa en **Ajustes > Botón flotante**. Queda encima de cualquier app: tócalo, habla o escribe la tarea y toca **Empezar**. Puedes arrastrarlo, y se esconde mientras Ddive trabaja y con el teléfono bloqueado.
 
-Usa el mismo modelo, los mismos frenos y los mismos topes que la pantalla **Tarea**. Mientras trabaja sigue usando tu pantalla.
+Usa el mismo modelo, los mismos frenos y los mismos topes que la app. Mientras trabaja sigue usando tu pantalla.
 
 ## Mientras trabaja
 
-- **Corregirlo:** toca la barra de arriba, escribe o dicta el cambio y toca **Decirle**. Espera mientras la tarjeta está abierta, y al cerrarla sigue solo.
+- **Corregirlo:** toca la barra, escribe o dicta el cambio y toca **Decirle**. Espera mientras la tarjeta está abierta, y al cerrarla sigue solo.
 - **Tocar la pantalla:** te cede el paso unos 2 segundos desde tu último toque, vuelve a mirar y sigue solo.
 - **Pararlo:** toca **Parar**.
-- **Velocidad y preferencias:** en **Ajustes > Cómo trabaja**. Lo que escribas en preferencias va con cada tarea.
+- **Velocidad y preferencias:** en **Ajustes**. Lo que escribas en preferencias va con cada tarea.
+
+La barra va abajo y se aparta del teclado, del campo donde se escribe, del botón de enviar y de lo que Ddive esté por tocar. Si no hay lugar, el gesto la atraviesa.
 
 Después de cada paso, Ddive compara la pantalla de antes con la de ahora y le cuenta al modelo qué cambió. Si un paso no cambia nada dos veces, ya no lo repite, y si pasan varios turnos sin nada nuevo, termina y lo dice.
 
 ## Voz y capturas
 
-- **Dictar:** en **Tarea**, llena el texto con el reconocedor de voz de tu teléfono, que puede mandar el audio a su proveedor. No empieza nada hasta que tocas **Empezar**.
-- **Idioma:** se elige en **Ajustes** y no depende del idioma del teléfono. Si falta en el teléfono, se baja en los ajustes de voz de la app de Google.
-- **Decir el resultado:** se activa en **Ajustes**.
-- **Capturas:** vienen apagadas y piden Android 14. Solo se mandan de apps que marcaste, cuando el texto no alcanza, y nunca en una pantalla con contraseña. Tocar un punto de una captura te pide permiso, como cualquier paso dudoso.
+- **Dictar:** llena el texto con el reconocedor de voz de tu teléfono, que puede mandar el audio a su proveedor. No empieza nada hasta que tocas **Empezar**.
+- **Idioma:** se elige en **Ajustes > Voz** y no depende del idioma del teléfono. Si falta en el teléfono, se baja en los ajustes de voz de la app de Google.
+- **Decir el resultado:** se activa en **Ajustes > Voz**.
+- **Capturas:** vienen apagadas, piden Android 14 y se activan en **Ajustes > Modelo**. Solo se mandan de apps que marcaste, cuando el texto no alcanza, y nunca en una pantalla con contraseña. Tocar un punto de una captura te pide permiso, como cualquier paso dudoso.
 
 ## Comparar modelos
 
-En **Medir** corres las mismas 10 tareas (`evals/tasks.json`) con el modelo que tengas elegido. Al terminar cada una, tú dices si lo logró, porque el modelo a veces dice «listo» sin serlo. Luego cambias de modelo en **Ajustes** y repites.
+En **Ajustes > Comparar modelos** corres las mismas 10 tareas (`evals/tasks.json`) con el modelo que tengas elegido. Al terminar cada una, tú dices si lo logró, porque el modelo a veces dice «listo» sin serlo. Luego cambias de modelo y repites.
 
 La tabla ordena por aciertos, y después por costo. Son tareas inofensivas en Reloj, Calculadora, Notas y Maps, pero crean una alarma y dos notas: bórralas antes de pasar al siguiente modelo.
 
 Después de cambiar un archivo `.kt` hay que correr `npm run android` otra vez. Los cambios en TypeScript se ven solos con `npm start`.
 
 Las pruebas de Kotlin corren en la computadora, sin teléfono: `cd android && ./gradlew :phone-agent:testDebugUnitTest`, después de haber compilado una vez.
+
+## Ver las pantallas en un emulador
+
+`.github/workflows/pantallas.yml` abre la app en un Android de GitHub, fotografía cada pantalla en claro y oscuro, y corre una tarea entera con un modelo de mentira. Se corre a mano desde **Actions**, o al subir una rama que empiece por `prueba-`. Para eso compila con `-Pescaparate`, que agrega `src/escaparate`. Ese código no entra en la app que se instala.
 
 ## Los frenos
 
@@ -95,7 +103,7 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
 ## Dónde está cada cosa
 
 - `app.config.ts`: nombre de la app e identificador de Android.
-- `src/`: la interfaz, en TypeScript. Los colores están en `src/theme.ts`, y repetidos en `Pieces.kt`.
+- `src/`: la interfaz, en TypeScript. El inicio está en `src/screens/` y Ajustes en `src/pages/`. Los colores están en `src/theme.ts`, y repetidos en `Pieces.kt`.
 - `evals/tasks.json`: las 10 tareas de medición.
 - `modules/phone-agent/src/PhoneAgentModule.ts`: lo que TypeScript puede pedirle a Kotlin.
 - `modules/phone-agent/android/.../`: el lado de Kotlin, con comentarios que lo comparan con TypeScript.
@@ -110,7 +118,9 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
   - `Gate.kt`, `Approvals.kt` y `Steps.kt`: los frenos, tus permisos y el paso completo.
   - `Control.kt`: Parar, y cuándo te cede el paso.
   - `Progress.kt`: qué cambió después de cada paso, y cuándo está dando vueltas.
-  - `Overlay.kt`, `Pointer.kt` y `Pieces.kt`: la barra, las preguntas, el puntero y sus colores.
+  - `Overlay.kt`, `Pointer.kt` y `Pieces.kt`: la barra, las preguntas, la gota y sus colores.
+  - `BarPlace.kt`: dónde se pone la barra para no estorbar.
+  - `assets/fonts/`: la letra Gabarito, con licencia SIL Open Font.
   - `Action.kt` y `Hands.kt`: las acciones y cómo se hacen.
   - `ScreenReader.kt` y `Screen.kt`: convierten la pantalla en la lista.
 - `android/`: la genera Expo en cada compilación y no se sube. No la edites a mano.
