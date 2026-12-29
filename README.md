@@ -19,6 +19,16 @@ npm run android
 
 La primera compilación es la más lenta. Si dice que no encuentra el SDK, define `ANDROID_HOME` con la carpeta que muestra Android Studio en **Settings > Languages & Frameworks > Android SDK**.
 
+## Instalarla sin computadora
+
+GitHub compila la app con cada cambio en `main`.
+
+1. En el teléfono, con tu sesión de GitHub abierta, entra a **Actions > APK** y abre la última compilación en verde.
+2. Abajo, en **Artifacts**, baja `ddive.apk` y ábrelo.
+3. Android te pedirá permitir instalaciones desde el navegador.
+
+Ese APK va firmado con la llave de prueba de Expo, que es pública. Sirve para tu teléfono, no para repartirlo. Si ya tenías instalada la versión por USB y Android no deja actualizar, desinstálala primero.
+
 ## La primera tarea
 
 1. En **Ajustes**, activa el permiso de accesibilidad, pon tu llave de OpenRouter, elige el modelo y marca el Reloj.

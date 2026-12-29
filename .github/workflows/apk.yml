@@ -1,0 +1,53 @@
+name: APK
+
+# Compila la app con cada cambio en main, o cuando tocas "Run workflow" en la pestaña Actions.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Si llega otro cambio, se cancela la compilación anterior.
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+
+      - name: Probar los frenos y compilar el APK
+        working-directory: android
+        run: >
+          ./gradlew :phone-agent:testReleaseUnitTest :app:assembleRelease
+          -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - run: mv android/app/build/outputs/apk/release/app-release.apk ddive.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          path: ddive.apk
+          # Sin zip, para abrirlo directo desde el teléfono.
+          archive: false
+          retention-days: 30
