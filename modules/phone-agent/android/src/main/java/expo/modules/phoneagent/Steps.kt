@@ -18,6 +18,9 @@ interface Human {
 
   /** Pide permiso y espera. Sin respuesta cuenta como no. */
   fun approve(what: String, reason: String): Boolean
+
+  /** Te hace una pregunta con botones. null si no respondiste. */
+  fun choose(question: String, options: List<String>): String?
 }
 
 sealed interface StepResult {

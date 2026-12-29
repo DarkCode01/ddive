@@ -30,6 +30,8 @@ class Hands(private val service: AccessibilityService) {
       Thread.sleep(action.seconds * 1000L)
       null
     }
+    // Estas no tocan el teléfono: las atiende AgentLoop.
+    is Action.AskUser, is Action.Done -> null
   }
 
   // `inline` copia la función donde se usa; aquí permite pasar la lambda sin costo.

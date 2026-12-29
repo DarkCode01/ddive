@@ -22,8 +22,31 @@ export type ActionRequest =
   | { tool: 'scroll'; id?: number; direction: 'up' | 'down' }
   | { tool: 'press_enter' | 'back' | 'home' };
 
+export type Outcome = {
+  status: 'done' | 'failed' | 'stopped';
+  message: string;
+  steps: number;
+  costUsd: number;
+  seconds: number;
+};
+
+/** La tarea en curso, o la última. `outcome` aparece al terminar. */
+export type Run = {
+  id: number;
+  task: string;
+  model: string;
+  running: boolean;
+  lines: string[];
+  outcome?: Outcome;
+};
+
+type Events = {
+  /** `run` es un Run en JSON. */
+  onRun(event: { run: string }): void;
+};
+
 /** Lo que TypeScript puede pedirle a Kotlin. Cada función existe con el mismo nombre en PhoneAgentModule.kt. */
-declare class PhoneAgentModule extends NativeModule {
+declare class PhoneAgentModule extends NativeModule<Events> {
   getPhoneInfo(): PhoneInfo;
   /** true si activaste la app en Ajustes > Accesibilidad. */
   isServiceOn(): boolean;
@@ -35,6 +58,20 @@ declare class PhoneAgentModule extends NativeModule {
   /** Los paquetes de las apps que el agente puede leer y tocar. */
   getAllowedApps(): string[];
   setAllowedApps(packages: string[]): void;
+  /** Un almacén pequeño para los ajustes de la app. */
+  getItem(name: string): string | null;
+  setItem(name: string, value: string): void;
+  /** La llave de OpenRouter se guarda cifrada y no se puede volver a leer desde aquí. */
+  hasKey(): boolean;
+  saveKey(key: string): void;
+  clearKey(): void;
+  /** Dólares que quedan del tope de la llave, o null si no tiene tope. Falla si la llave no sirve. */
+  checkKey(): Promise<number | null>;
+  /** Empieza una tarea. Falla si falta la llave, el permiso, o si ya hay otra en curso. */
+  startTask(task: string, model: string, canReason: boolean): void;
+  stopTask(): void;
+  /** Un Run en JSON, o null si no se ha corrido nada. */
+  getRun(): string | null;
   /** Espera, lee la pantalla y hace una acción. `request` es un ActionRequest en JSON. */
   tryAction(request: string, delaySeconds: number): Promise<string>;
 }

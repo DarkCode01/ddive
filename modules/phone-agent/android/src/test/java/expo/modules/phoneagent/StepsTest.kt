@@ -23,6 +23,13 @@ class FakePhone(vararg screens: Screen?) : Phone {
 class FakeHuman(private val answer: Boolean = false, override var stopped: Boolean = false) : Human {
   val asked = mutableListOf<String>()
 
+  var choice: String? = null
+
+  override fun choose(question: String, options: List<String>): String? {
+    asked += question
+    return choice
+  }
+
   override fun approve(what: String, reason: String): Boolean {
     asked += what
     return answer

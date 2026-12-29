@@ -2,7 +2,7 @@
 
 Agente personal para Android: lee la pantalla y toca por ti, con el modelo de IA que elijas. Usa OpenRouter con la llave de cada quien; el repo no lleva ninguna.
 
-**Estado: fase 4 de 7.** Lee la pantalla y puede tocar, escribir y deslizar desde la pantalla de depuración, con los frenos puestos. Todavía no llama a ningún modelo.
+**Estado: fase 5 de 7.** Ya hace tareas completas: escribes qué quieres, y el modelo elige cada paso.
 
 ## Correrla en tu teléfono
 
@@ -19,11 +19,15 @@ npm run android
 
 La primera compilación es la más lenta. Si dice que no encuentra el SDK, define `ANDROID_HOME` con la carpeta que muestra Android Studio en **Settings > Languages & Frameworks > Android SDK**.
 
-**La fase 4 pasa si**, con el Reloj marcado en **Ajustes**:
+## La primera tarea
 
-- Al tocar un número en **Manos**, sale arriba una barra con **Parar**, y ese botón corta la espera.
-- Al tocar un botón como «Eliminar» de una alarma, te pide permiso antes de hacerlo.
-- En una app que no marcaste, no hace nada.
+1. En **Ajustes**, activa el permiso de accesibilidad, pon tu llave de OpenRouter, elige el modelo y marca el Reloj.
+2. En **Tarea**, escribe «Pon una alarma para mañana a las 7» y toca **Empezar**.
+3. Mira cómo lo hace. La barra de arriba dice cada paso, y **Parar** lo corta.
+
+Crea la llave solo para esta app y ponle un tope de gasto en OpenRouter. Cada tarea se detiene sola a los 25 pasos, a los 5 minutos o a los US$0.50.
+
+**La fase 5 pasa si** la alarma queda puesta y, al pedirle que use una app que no marcaste, dice que no puede.
 
 Después de cambiar un archivo `.kt` hay que correr `npm run android` otra vez. Los cambios en TypeScript se ven solos con `npm start`.
 
@@ -39,6 +43,10 @@ Están en `Gate.kt`, en código. El modelo no los ve ni los puede cambiar.
 
 Deciden por el nombre de los botones, así que no son infalibles: una app puede llamar «Listo» a su botón de enviar. Marca solo apps donde un toque de más no te haga daño.
 
+## Qué sale de tu teléfono
+
+En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se ve en la app abierta, solo si la marcaste. La app pide proveedores que no recolecten datos. La llave se guarda cifrada con Android Keystore y ninguna función la devuelve a TypeScript.
+
 ## Dónde está cada cosa
 
 - `app.config.ts`: nombre de la app e identificador de Android.
@@ -47,6 +55,9 @@ Deciden por el nombre de los botones, así que no son infalibles: una app puede 
 - `modules/phone-agent/android/.../`: el lado de Kotlin, con comentarios que lo comparan con TypeScript.
   - `PhoneAgentModule.kt`: las funciones que ve TypeScript.
   - `AgentService.kt`: el servicio de accesibilidad.
+  - `AgentLoop.kt`: el ciclo de mirar, preguntar al modelo, revisar los frenos y actuar.
+  - `OpenRouter.kt`: lo que se le manda al modelo y cómo se lee su respuesta.
+  - `KeyVault.kt` y `Runs.kt`: la llave cifrada y la tarea en curso.
   - `Gate.kt`, `Steps.kt` y `Overlay.kt`: los frenos, el paso completo y lo que se ve encima de otras apps.
   - `Action.kt` y `Hands.kt`: las acciones y cómo se hacen.
   - `ScreenReader.kt` y `Screen.kt`: convierten la pantalla en la lista.

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import PhoneAgent, { type InstalledApp } from '../../modules/phone-agent';
+import { priceOf, useChosenModel, useModels } from '../models';
+import { clearKey, saveKey, useHasKey } from '../storage';
 import { Body, Button, Card, colors, ErrorText, messageOf, styles } from '../ui';
 
 // Apps inofensivas para empezar, en teléfonos Google y Samsung.
@@ -16,7 +18,137 @@ const STARTER_APPS = [
 ];
 
 export function SettingsScreen() {
-  return <AppsCard />;
+  return (
+    <>
+      <KeyCard />
+      <ModelCard />
+      <AppsCard />
+    </>
+  );
+}
+
+function KeyCard() {
+  const hasKey = useHasKey();
+  const [key, setKey] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check() {
+    setStatus('Comprobando…');
+    setError(null);
+    try {
+      const remaining = await PhoneAgent.checkKey();
+      setStatus(
+        remaining === null
+          ? 'La llave funciona, pero no tiene tope de gasto. Ponle uno en OpenRouter.'
+          : `La llave funciona. Le quedan US$${remaining.toFixed(2)} de su tope.`,
+      );
+    } catch (caught) {
+      setStatus(null);
+      setError(messageOf(caught));
+    }
+  }
+
+  function save() {
+    try {
+      saveKey(key);
+      setKey('');
+      void check();
+    } catch (caught) {
+      setError(messageOf(caught));
+    }
+  }
+
+  function remove() {
+    clearKey();
+    setStatus(null);
+    setError(null);
+  }
+
+  return (
+    <Card title="Tu llave de OpenRouter">
+      {hasKey ? (
+        <>
+          <Body>Hay una llave guardada, cifrada en este teléfono.</Body>
+          <Button kind="plain" title="Comprobar" onPress={check} />
+          <Button kind="plain" title="Borrar llave" onPress={remove} />
+        </>
+      ) : (
+        <>
+          <Body>
+            Crea una en openrouter.ai, solo para esta app y con un tope de gasto. Se queda en este teléfono y solo se le
+            manda a OpenRouter.
+          </Body>
+          <TextInput
+            accessibilityLabel="Llave de OpenRouter"
+            autoCapitalize="none"
+            autoComplete="off"
+            autoCorrect={false}
+            onChangeText={setKey}
+            placeholder="sk-or-…"
+            secureTextEntry
+            style={styles.input}
+            value={key}
+          />
+          <Button title="Guardar" disabled={key.trim() === ''} onPress={save} />
+        </>
+      )}
+      {status !== null && <Body quiet>{status}</Body>}
+      <ErrorText>{error}</ErrorText>
+    </Card>
+  );
+}
+
+function ModelCard() {
+  const { models, error, reload } = useModels();
+  const [chosen, choose] = useChosenModel();
+  const [query, setQuery] = useState('');
+
+  // Los precios y lo que acepta un modelo cambian: se guarda lo más reciente del que elegiste.
+  useEffect(() => {
+    const fresh = models.find((model) => model.id === chosen.id);
+    if (fresh) choose(fresh);
+  }, [models]);
+
+  const words = query.trim().toLowerCase();
+  const matches = models.filter((model) => `${model.name} ${model.id}`.toLowerCase().includes(words));
+  const visible = matches.slice(0, words === '' ? 5 : 20);
+
+  return (
+    <Card title="Modelo">
+      <Body>
+        {chosen.name}
+        {models.length > 0 && !models.some((model) => model.id === chosen.id) && ' (ya no aparece en OpenRouter)'}
+      </Body>
+      <TextInput
+        accessibilityLabel="Buscar modelo"
+        autoCapitalize="none"
+        autoCorrect={false}
+        onChangeText={setQuery}
+        placeholder={models.length > 0 ? `Buscar entre ${models.length} modelos` : 'Cargando modelos…'}
+        style={styles.input}
+        value={query}
+      />
+      {error !== null && (
+        <>
+          <ErrorText>{error}</ErrorText>
+          <Button kind="plain" title="Reintentar" onPress={reload} />
+        </>
+      )}
+      {visible.map((model) => (
+        <Pressable
+          key={model.id}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: model.id === chosen.id }}
+          onPress={() => choose(model)}
+          style={[local.model, model.id === chosen.id && { borderColor: colors.primary, borderWidth: 2 }]}
+        >
+          <Text style={styles.body}>{model.name}</Text>
+          <Text style={local.note}>{priceOf(model)}</Text>
+        </Pressable>
+      ))}
+    </Card>
+  );
 }
 
 function AppsCard() {
@@ -89,5 +221,6 @@ function AppsCard() {
 const local = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   name: { flex: 1 },
+  model: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, gap: 2 },
   note: { fontSize: 13, color: colors.quiet },
 });

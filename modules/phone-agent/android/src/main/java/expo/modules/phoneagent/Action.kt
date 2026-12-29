@@ -26,6 +26,11 @@ sealed interface Action {
   data class OpenApp(val app: App) : Action
 
   data class Wait(val seconds: Int) : Action
+
+  /** Preguntarte algo que solo tú sabes, con botones para responder. */
+  data class AskUser(val question: String, val options: List<String>) : Action
+
+  data class Done(val success: Boolean, val summary: String) : Action
 }
 
 /** El modelo, o la pantalla de depuración, pidió algo que no se entiende. El mensaje se le devuelve. */
@@ -53,6 +58,14 @@ fun parseAction(tool: String, args: JSONObject, apps: List<App>): Action = when 
     Action.OpenApp(app)
   }
   "wait" -> Action.Wait(args.optInt("seconds", 1).coerceIn(1, 5))
+  "ask_user" -> {
+    val question = args.optString("question").trim()
+    if (question.isEmpty()) throw BadAction("Falta la pregunta (question).")
+    val given = args.optJSONArray("options")
+    val options = (0 until (given?.length() ?: 0)).map { given!!.getString(it) }.filter { it.isNotBlank() }.take(3)
+    Action.AskUser(question, if (options.size < 2) listOf("Sí", "No") else options)
+  }
+  "done" -> Action.Done(args.optBoolean("success"), args.optString("summary").trim().ifEmpty { "Sin resumen." })
   else -> throw BadAction("La herramienta \"$tool\" no existe.")
 }
 
@@ -78,6 +91,8 @@ fun Action.describe(screen: Screen?): String {
     Action.Home -> "Ir al inicio"
     is Action.OpenApp -> "Abrir ${app.label}"
     is Action.Wait -> "Esperar $seconds s"
+    is Action.AskUser -> "Preguntarte: $question"
+    is Action.Done -> "Terminar"
   }
 }
 

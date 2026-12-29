@@ -24,6 +24,7 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   private val main = Handler(Looper.getMainLooper())
   private val windows = service.getSystemService(WindowManager::class.java)
   private var bar: View? = null
+  private var barHasStop = false
   private var status: TextView? = null
   private var card: View? = null
 
@@ -32,18 +33,38 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
 
   fun showStatus(text: String) {
     main.post {
-      if (bar == null) addBar()
+      // Si seguía a la vista el resultado anterior, se cambia por una barra nueva.
+      main.removeCallbacks(hideLater)
+      if (bar == null || !barHasStop) {
+        removeAll()
+        addBar(withStop = true)
+      }
       status?.text = text
     }
   }
 
-  fun hide() {
+  /** Deja el resultado a la vista unos segundos, sin el botón Parar, y luego se quita. */
+  fun showResult(text: String) {
     main.post {
-      removeCard()
-      bar?.let { windows.removeView(it) }
-      bar = null
-      status = null
+      removeAll()
+      addBar(withStop = false)
+      status?.text = text
+      main.postDelayed(hideLater, 6000)
     }
+  }
+
+  private val hideLater = Runnable { removeAll() }
+
+  fun hide() {
+    main.post { removeAll() }
+  }
+
+  private fun removeAll() {
+    main.removeCallbacks(hideLater)
+    removeCard()
+    bar?.let(::remove)
+    bar = null
+    status = null
   }
 
   /**
@@ -70,21 +91,22 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     }
   }
 
-  private fun addBar() {
+  private fun addBar(withStop: Boolean) {
     val row = LinearLayout(service).apply {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER_VERTICAL
       background = box("#111827", radius = 28)
-      setPadding(dp(16), dp(6), dp(6), dp(6))
+      setPadding(dp(16), dp(if (withStop) 6 else 14), dp(if (withStop) 6 else 16), dp(if (withStop) 6 else 14))
     }
     val label = text("", "#FFFFFF", 14f).apply {
-      maxLines = 2
+      maxLines = if (withStop) 2 else 5
       ellipsize = TextUtils.TruncateAt.END
     }
     row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-    row.addView(button("Parar", "#DC2626", "#FFFFFF") { onStop() })
+    if (withStop) row.addView(button("Parar", "#DC2626", "#FFFFFF") { onStop() })
     windows.addView(row, params(Gravity.TOP, margin = 40))
     bar = row
+    barHasStop = withStop
     status = label
   }
 
@@ -98,8 +120,8 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     column.addView(text(title, "#111111", 18f, bold = true))
     column.addView(text(question, "#111111", 16f).apply { setPadding(0, dp(8), 0, dp(12)) })
     options.forEachIndexed { index, option ->
-      val main = index == 0
-      val view = button(option, if (main) "#1D4ED8" else "#F5F5F5", if (main) "#FFFFFF" else "#111111") {
+      val first = index == 0
+      val view = button(option, if (first) "#1D4ED8" else "#F5F5F5", if (first) "#FFFFFF" else "#111111") {
         answers.offer(index)
       }
       val size = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -111,8 +133,16 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   }
 
   private fun removeCard() {
-    card?.let { windows.removeView(it) }
+    card?.let(::remove)
     card = null
+  }
+
+  private fun remove(view: View) {
+    try {
+      windows.removeView(view)
+    } catch (_: IllegalArgumentException) {
+      // Android ya la quitó, por ejemplo al apagar el servicio.
+    }
   }
 
   private fun params(edge: Int, margin: Int) = WindowManager.LayoutParams(
@@ -120,8 +150,8 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     WindowManager.LayoutParams.WRAP_CONTENT,
     // Este tipo de ventana es solo para servicios de accesibilidad y no pide otro permiso.
     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-    // Sin foco, para no quitarle el teclado a la app de abajo.
-    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+    // Sin foco, para no quitarle el teclado a la app de abajo. Y la pantalla no se apaga a media tarea.
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
     PixelFormat.TRANSLUCENT
   ).apply {
     gravity = edge or Gravity.CENTER_HORIZONTAL

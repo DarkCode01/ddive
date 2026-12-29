@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import kotlin.concurrent.thread
 
 /**
  * El servicio que Android conecta cuando activas la app en Ajustes > Accesibilidad.
@@ -23,6 +24,9 @@ class AgentService : AccessibilityService(), Phone, Human {
   @Volatile
   override var stopped = false
     private set
+
+  @Volatile
+  private var brain: OpenRouter? = null
 
   // `@Volatile` hace que todos los hilos vean el último valor.
   @Volatile
@@ -57,15 +61,44 @@ class AgentService : AccessibilityService(), Phone, Human {
     overlay.showStatus(status)
   }
 
-  fun showStatus(text: String) = overlay.showStatus(text)
-
   /** Termina el trabajo y quita la barra. */
   fun end() = overlay.hide()
 
   /** Lo llama el botón Parar. El hilo que trabaja lo ve antes de su próximo paso. */
   fun stop() {
     stopped = true
+    // La llamada en curso se corta en otro hilo: Android no deja usar la red desde el principal.
+    brain?.let { thread { it.cancel() } }
   }
+
+  /** Corre la tarea en su propio hilo. Lo que va pasando queda en Runs. false si ya hay una en curso. */
+  fun startTask(task: String, model: String, canReason: Boolean, key: String): Boolean {
+    if (!Runs.start(task, model)) return false
+    begin("Empezando")
+    thread(name = "agente") {
+      val outcome = try {
+        val allowed = Store(this).allowedPackages
+        val apps = installedApps(this).filter { it.packageName in allowed && !Gate.isForbidden(it) }
+        val openRouter = OpenRouter(key, model, canReason).also { brain = it }
+        val loop = AgentLoop(this, this, openRouter, Gate(packageName, allowed), apps) { line ->
+          Runs.add(line)
+          overlay.showStatus(line)
+        }
+        loop.run(task)
+      } catch (error: Exception) {
+        // Pase lo que pase, la tarea se cierra y la barra se quita.
+        if (stopped) Outcome(Status.STOPPED, "Lo paraste.", 0, 0.0, 0.0)
+        else Outcome(Status.FAILED, "Algo falló en la app: ${error.message ?: error.javaClass.simpleName}", 0, 0.0, 0.0)
+      }
+      brain = null
+      Runs.finish(outcome)
+      overlay.showResult(outcome.message)
+    }
+    return true
+  }
+
+  override fun choose(question: String, options: List<String>): String? =
+    overlay.ask("Necesito saber algo", question, options) { stopped }?.let { options[it] }
 
   override fun approve(what: String, reason: String): Boolean =
     overlay.ask("¿Me das permiso?", "$what: $reason.", listOf("Permitir", "No")) { stopped } == 0

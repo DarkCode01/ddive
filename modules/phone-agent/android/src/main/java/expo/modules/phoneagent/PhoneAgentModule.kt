@@ -26,7 +26,15 @@ class PhoneAgentModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PhoneAgent")
 
-    OnDestroy { worker.shutdownNow() }
+    // TypeScript escucha este evento con addListener("onRun", ...).
+    Events("onRun")
+
+    OnCreate { Runs.onChange = { json -> sendEvent("onRun", mapOf("run" to json)) } }
+
+    OnDestroy {
+      Runs.onChange = null
+      worker.shutdownNow()
+    }
 
     Function("getPhoneInfo") {
       // `mapOf("a" to 1)` llega a TypeScript como el objeto `{ a: 1 }`.
@@ -68,6 +76,31 @@ class PhoneAgentModule : Module() {
       Store(context).allowedPackages = packages.toSet()
     }
 
+    Function("getItem") { name: String -> Store(context).get("ui.$name") }
+
+    Function("setItem") { name: String, value: String -> Store(context).set("ui.$name", value) }
+
+    // La llave entra, pero no hay ninguna función que la devuelva.
+    Function("hasKey") { KeyVault(context).hasKey }
+
+    Function("saveKey") { key: String -> KeyVault(context).save(key.trim()) }
+
+    Function("clearKey") { KeyVault(context).clear() }
+
+    AsyncFunction("checkKey") { promise: Promise ->
+      inBackground(promise) { OpenRouter.checkKey(savedKey()) }
+    }
+
+    Function("startTask") { task: String, model: String, canReason: Boolean ->
+      if (!service().startTask(task, model, canReason, savedKey())) {
+        throw IllegalStateException("Ya hay una tarea en curso.")
+      }
+    }
+
+    Function("stopTask") { AgentService.instance?.stop() }
+
+    Function("getRun") { Runs.json() }
+
     // Prueba una acción sin modelo, pero con los frenos puestos. `request` es JSON, como {"tool":"tap","id":3}.
     AsyncFunction("tryAction") { request: String, delaySeconds: Int, promise: Promise ->
       inBackground(promise) {
@@ -78,6 +111,7 @@ class PhoneAgentModule : Module() {
 
   private fun tryAction(request: JSONObject, delaySeconds: Int): String {
     val service = service()
+    if (Runs.running) throw IllegalStateException("Hay una tarea en curso.")
     val allowed = Store(context).allowedPackages
     val action = parseAction(request.optString("tool"), request, installedApps(context))
     val gate = Gate(context.packageName, allowed)
@@ -101,6 +135,9 @@ class PhoneAgentModule : Module() {
       service.end()
     }
   }
+
+  private fun savedKey(): String =
+    KeyVault(context).read() ?: throw IllegalStateException("Falta tu llave de OpenRouter, en Ajustes.")
 
   private fun service(): AgentService =
     AgentService.instance ?: throw IllegalStateException("Activa la app en Ajustes > Accesibilidad.")
