@@ -2,7 +2,7 @@
 
 Agente personal para Android: lee la pantalla y toca por ti, con el modelo de IA que elijas. Usa OpenRouter con la llave de cada quien; el repo no lleva ninguna.
 
-**Estado: fase 2 de 7.** Lee la pantalla y la convierte en una lista numerada. Todavía no toca nada ni llama a ningún modelo.
+**Estado: fase 3 de 7.** Lee la pantalla y puede tocar, escribir y deslizar desde la pantalla de depuración. Todavía no llama a ningún modelo.
 
 ## Correrla en tu teléfono
 
@@ -19,7 +19,7 @@ npm run android
 
 La primera compilación es la más lenta. Si dice que no encuentra el SDK, define `ANDROID_HOME` con la carpeta que muestra Android Studio en **Settings > Languages & Frameworks > Android SDK**.
 
-**La fase 2 pasa si** activas la app en Ajustes > Accesibilidad, tocas **Leer en 5 segundos**, abres el Reloj, vuelves y ves sus botones numerados.
+**La fase 3 pasa si** lees el Reloj, anotas el número de «Cronómetro», lo escribes en **Manos**, tocas **Tocar en 5 segundos**, vuelves al Reloj y se abre solo.
 
 Después de cambiar un archivo `.kt` hay que correr `npm run android` otra vez. Los cambios en TypeScript se ven solos con `npm start`.
 
@@ -31,5 +31,6 @@ Después de cambiar un archivo `.kt` hay que correr `npm run android` otra vez. 
 - `modules/phone-agent/android/.../`: el lado de Kotlin, con comentarios que lo comparan con TypeScript.
   - `PhoneAgentModule.kt`: las funciones que ve TypeScript.
   - `AgentService.kt`: el servicio de accesibilidad.
+  - `Action.kt` y `Hands.kt`: las acciones y cómo se hacen.
   - `ScreenReader.kt` y `Screen.kt`: convierten la pantalla en la lista.
 - `android/`: la genera Expo en cada compilación y no se sube. No la edites a mano.

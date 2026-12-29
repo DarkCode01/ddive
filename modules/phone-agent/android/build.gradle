@@ -18,5 +18,7 @@ android {
 }
 
 dependencies {
+  // Android ya trae org.json; en las pruebas, que corren en la computadora, hay que agregarlo.
+  testImplementation 'org.json:json:20240303'
   testImplementation 'junit:junit:4.13.2'
 }

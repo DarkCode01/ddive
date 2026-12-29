@@ -1,4 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android solo deja ver las apps que se declaran aquí: las que tienen ícono para abrirse. -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
+
   <application>
     <!-- Solo Android puede conectarse a este servicio: lo exige el permiso BIND_ACCESSIBILITY_SERVICE. -->
     <service
