@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import PhoneAgent from '../modules/phone-agent';
 import { useStored } from './storage';
 import { messageOf } from './ui';
 
@@ -19,6 +20,9 @@ export type Model = {
 const unknown = { inputPrice: 0, outputPrice: 0, images: false, reasoning: false };
 
 export const DEFAULT_MODEL: Model = { id: 'anthropic/claude-sonnet-5.6', name: 'Claude Sonnet 5.6', ...unknown };
+
+// Kotlin lee el modelo guardado, también cuando empiezas desde el botón flotante: tiene que haber uno.
+if (PhoneAgent.getItem('model') === null) PhoneAgent.setItem('model', JSON.stringify(DEFAULT_MODEL));
 
 export const SUGGESTED_IDS = [DEFAULT_MODEL.id, 'anthropic/claude-haiku-5.5', 'openai/gpt-6-luna'];
 

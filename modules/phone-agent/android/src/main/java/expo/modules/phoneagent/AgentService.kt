@@ -2,30 +2,13 @@ package expo.modules.phoneagent
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
-import org.json.JSONObject
 import kotlin.concurrent.thread
-
-/** Lo que pide TypeScript al empezar una tarea. */
-data class TaskRequest(
-  val task: String,
-  val model: String,
-  val reasoning: Boolean,
-  /** Permite capturas. */
-  val look: Boolean,
-  /** Dice el resultado en voz alta. */
-  val speak: Boolean
-) {
-  constructor(json: JSONObject) : this(
-    json.getString("task"),
-    json.getString("model"),
-    json.optBoolean("reasoning"),
-    json.optBoolean("look"),
-    json.optBoolean("speak")
-  )
-}
 
 /**
  * El servicio que Android conecta cuando activas la app en Ajustes > Accesibilidad.
@@ -34,12 +17,22 @@ data class TaskRequest(
 class AgentService : AccessibilityService(), Phone, Human {
   // `by lazy` crea el valor la primera vez que se usa.
   private val reader by lazy { ScreenReader(this) }
-  private val hands by lazy { Hands(this) }
+  private val hands by lazy { Hands(this) { reader.frontPackage() } }
 
   private val camera by lazy { Camera(this) }
   private val speaker = lazy { Speaker(this) }
 
   private val overlay by lazy { Overlay(this) { stop() } }
+  private val launcher by lazy { Launcher(this) { startTask(it) } }
+
+  // Con la pantalla bloqueada no hay botón: aparecería encima del bloqueo.
+  private val screenWatcher = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = refreshButton()
+  }
+
+  // true mientras hay una tarea o una prueba, para que el botón no estorbe.
+  @Volatile
+  private var busy = false
 
   // La última lectura: los números de una acción se refieren a ella.
   private var snapshot: ScreenReader.Snapshot? = null
@@ -57,12 +50,16 @@ class AgentService : AccessibilityService(), Phone, Human {
 
   override fun onServiceConnected() {
     instance = this
+    val changes = IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_USER_PRESENT) }
+    registerReceiver(screenWatcher, changes)
+    refreshButton()
   }
 
   override fun onUnbind(intent: Intent?): Boolean {
+    instance = null
+    unregisterReceiver(screenWatcher)
     stop()
     end()
-    instance = null
     return super.onUnbind(intent)
   }
 
@@ -82,11 +79,28 @@ class AgentService : AccessibilityService(), Phone, Human {
   /** Empieza un trabajo: aparece la barra con el botón Parar. */
   fun begin(status: String) {
     stopped = false
+    busy = true
+    refreshButton()
     overlay.showStatus(status)
   }
 
   /** Termina el trabajo y quita la barra. */
-  fun end() = overlay.hide()
+  fun end() {
+    overlay.hide()
+    busy = false
+    refreshButton()
+  }
+
+  /** Muestra u oculta el botón flotante, según Ajustes y lo que esté pasando. */
+  fun refreshButton() {
+    launcher.show(instance != null && Store(this).buttonOn && !busy && !locked)
+  }
+
+  override val locked: Boolean get() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+  override fun rest() = Thread.sleep(300)
+
+  override fun pointAt(place: Bounds) = overlay.pointAt(place)
 
   /** Lo llama el botón Parar. El hilo que trabaja lo ve antes de su próximo paso. */
   fun stop() {
@@ -95,9 +109,11 @@ class AgentService : AccessibilityService(), Phone, Human {
     brain?.let { thread { it.cancel() } }
   }
 
-  /** Corre la tarea en su propio hilo. Lo que va pasando queda en Runs. false si ya hay una en curso. */
-  fun startTask(request: TaskRequest, key: String): Boolean {
-    if (!Runs.start(request.task, request.model)) return false
+  /** Corre la tarea en su propio hilo, con lo elegido en Ajustes. Lo que va pasando queda en Runs. */
+  fun startTask(task: String) {
+    val request = Store(this).let { TaskRequest.of(task, it.get("ui.model"), it.get("ui.options")) }
+    val key = KeyVault(this).read() ?: throw IllegalStateException("Falta tu llave de OpenRouter, en Ajustes.")
+    if (!Runs.start(request.task, request.model)) throw IllegalStateException("Ya hay una tarea en curso.")
     begin("Empezando")
     thread(name = "agente") {
       val outcome = try {
@@ -105,10 +121,7 @@ class AgentService : AccessibilityService(), Phone, Human {
         val apps = installedApps(this).filter { it.packageName in allowed && !Gate.isForbidden(it) }
         val openRouter = OpenRouter(key, request.model, request.reasoning).also { brain = it }
         val gate = Gate(packageName, allowed)
-        val loop = AgentLoop(this, this, openRouter, gate, apps, canLook = request.look) { line ->
-          Runs.add(line)
-          overlay.showStatus(line)
-        }
+        val loop = AgentLoop(this, this, openRouter, gate, apps, canLook = request.look, log = Runs::add, announce = overlay::showStatus)
         loop.run(request.task)
       } catch (error: Exception) {
         // Pase lo que pase, la tarea se cierra y la barra se quita.
@@ -117,10 +130,11 @@ class AgentService : AccessibilityService(), Phone, Human {
       }
       brain = null
       Runs.finish(outcome)
-      overlay.showResult(outcome.message)
-      if (request.speak) speaker.value.say(outcome.message)
+      overlay.showResult(outcome.message, good = outcome.status == Status.DONE)
+      busy = false
+      refreshButton()
+      if (request.speak) speaker.value.say(outcome.message, request.language)
     }
-    return true
   }
 
   override fun choose(question: String, options: List<String>): String? =
@@ -135,7 +149,6 @@ class AgentService : AccessibilityService(), Phone, Human {
 
   /** null si el teléfono está bloqueado o no hay una app al frente. */
   override fun read(): Screen? {
-    val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
     snapshot = if (locked) null else reader.read()
     return snapshot?.screen
   }

@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import tasks from '../../evals/tasks.json';
 import PhoneAgent, { type Run } from '../../modules/phone-agent';
 import { type Model, useChosenModel } from '../models';
-import { costText, useRun, useStartTask } from '../runs';
+import { costText, useRun } from '../runs';
 import { useHasKey, useStored } from '../storage';
-import { Body, Button, Card, colors, ErrorText, messageOf } from '../ui';
+import { useTheme } from '../theme';
+import { Body, Button, ErrorText, messageOf, Note, Section, Title } from '../ui';
 
 type Result = {
   taskId: string;
@@ -31,7 +32,6 @@ export function MeasureScreen() {
   const [model] = useChosenModel();
   const hasKey = useHasKey();
   const run = useRun();
-  const startTask = useStartTask();
 
   const doneIds = new Set(results.filter((result) => result.modelId === model.id).map((result) => result.taskId));
   const next = tasks.find((task) => !doneIds.has(task.id));
@@ -41,7 +41,7 @@ export function MeasureScreen() {
   function start(task: (typeof tasks)[number]) {
     setError(null);
     try {
-      startTask(task.task);
+      PhoneAgent.startTask(task.task);
       const started = JSON.parse(PhoneAgent.getRun() ?? 'null') as Run | null;
       if (started) setCurrent({ runId: started.id, taskId: task.id, model });
     } catch (caught) {
@@ -67,17 +67,17 @@ export function MeasureScreen() {
 
   return (
     <>
-      <Card title={`${model.name}: ${doneIds.size} de ${tasks.length}`}>
+      <Section title={`${model.name}: ${doneIds.size} de ${tasks.length}`}>
         {current && currentTask ? (
           <>
             <Body>{currentTask.task}</Body>
             {currentRun?.outcome ? (
               <>
-                <Body quiet>Dijo: {currentRun.outcome.message}</Body>
+                <Note>Dijo: {currentRun.outcome.message}</Note>
                 <Body>¿Lo logró? {currentTask.check}</Body>
-                <Button title="Sí" onPress={() => record(true)} />
-                <Button kind="plain" title="No" onPress={() => record(false)} />
-                <Button kind="plain" title="Descartar esta prueba" onPress={() => setCurrent(null)} />
+                <Button kind="primary" title="Sí" onPress={() => record(true)} />
+                <Button title="No" onPress={() => record(false)} />
+                <Button title="Descartar esta prueba" onPress={() => setCurrent(null)} />
               </>
             ) : (
               <Button kind="danger" title="Parar" onPress={() => PhoneAgent.stopTask()} />
@@ -88,11 +88,11 @@ export function MeasureScreen() {
             <Body>
               {next.app}: {next.task}
             </Body>
-            <Button title="Correr esta tarea" disabled={!hasKey || run?.running === true} onPress={() => start(next)} />
-            <Body quiet>
+            <Button kind="primary" title="Correr esta tarea" disabled={!hasKey || run?.running === true} onPress={() => start(next)} />
+            <Note>
               Marca antes las apps de Reloj, Calculadora, Notas y Maps en Ajustes. Al terminar, vuelve aquí y di si lo
               logró.
-            </Body>
+            </Note>
           </>
         ) : (
           <Body>
@@ -100,9 +100,9 @@ export function MeasureScreen() {
           </Body>
         )}
         <ErrorText>{error}</ErrorText>
-      </Card>
+      </Section>
       {results.length > 0 && (
-        <ResultsCard
+        <ResultsSection
           results={results}
           onClear={() => setResults(results.filter((result) => result.modelId !== model.id))}
           clearTitle={doneIds.size > 0 ? `Borrar los resultados de ${model.name}` : null}
@@ -112,9 +112,10 @@ export function MeasureScreen() {
   );
 }
 
-type ResultsCardProps = { results: Result[]; onClear: () => void; clearTitle: string | null };
+type ResultsSectionProps = { results: Result[]; onClear: () => void; clearTitle: string | null };
 
-function ResultsCard({ results, onClear, clearTitle }: ResultsCardProps) {
+function ResultsSection({ results, onClear, clearTitle }: ResultsSectionProps) {
+  const theme = useTheme();
   const rows = [...new Set(results.map((result) => result.modelId))]
     .map((modelId) => {
       const own = results.filter((result) => result.modelId === modelId);
@@ -132,28 +133,35 @@ function ResultsCard({ results, onClear, clearTitle }: ResultsCardProps) {
     .sort((a, b) => b.successes / b.total - a.successes / a.total || a.cost - b.cost);
 
   return (
-    <Card title="Resultados">
+    <Section title="Resultados">
       {rows.map((row) => (
         <View key={row.modelId} style={local.row}>
-          <Text style={local.name}>{row.name}</Text>
-          <Text style={local.score}>
-            {row.successes} de {row.total}
-          </Text>
-          <Text style={local.detail}>
+          <View style={local.line}>
+            <Title style={local.name}>{row.name}</Title>
+            <Title style={local.score}>
+              {row.successes} de {row.total}
+            </Title>
+          </View>
+          <View style={[local.track, { backgroundColor: theme.soft }]}>
+            <View style={{ flex: row.successes, backgroundColor: theme.good }} />
+            <View style={{ flex: row.total - row.successes }} />
+          </View>
+          <Note>
             {costText(row.cost)} y {Math.round(row.seconds)} s por tarea
             {row.falseClaims > 0 && `. Dijo «listo» sin serlo: ${row.falseClaims}`}
-          </Text>
+          </Note>
         </View>
       ))}
-      <Body quiet>Son pocas tareas: una diferencia de una o dos puede ser suerte.</Body>
-      {clearTitle !== null && <Button kind="plain" title={clearTitle} onPress={onClear} />}
-    </Card>
+      <Note>Son pocas tareas: una diferencia de una o dos puede ser suerte.</Note>
+      {clearTitle !== null && <Button title={clearTitle} onPress={onClear} />}
+    </Section>
   );
 }
 
 const local = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 },
-  name: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.text },
-  score: { fontSize: 16, fontWeight: '700', color: colors.text, fontVariant: ['tabular-nums'] },
-  detail: { width: '100%', fontSize: 14, color: colors.quiet },
+  row: { gap: 6 },
+  line: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
+  name: { flexShrink: 1, fontSize: 16 },
+  score: { fontSize: 16, fontVariant: ['tabular-nums'] },
+  track: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden' },
 });

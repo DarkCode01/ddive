@@ -1,10 +1,7 @@
 package expo.modules.phoneagent
 
 import android.accessibilityservice.AccessibilityService
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -17,15 +14,18 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Lo que se ve encima de las otras apps: la barra con el botón Parar y las preguntas.
+ * Lo que se ve encima de las otras apps mientras trabaja: la barra con el botón Parar, el puntero y las preguntas.
  * Las vistas de Android solo se tocan desde el hilo principal, por eso todo pasa por `main.post`.
  */
 class Overlay(private val service: AccessibilityService, private val onStop: () -> Unit) {
   private val main = Handler(Looper.getMainLooper())
   private val windows = service.getSystemService(WindowManager::class.java)
+  private val pieces = Pieces(service)
+  private val pointer = Pointer(service, pieces)
   private var bar: View? = null
   private var barHasStop = false
   private var status: TextView? = null
+  private var statusText = ""
   private var card: View? = null
 
   // Aquí llega la respuesta mientras el hilo del agente espera.
@@ -37,31 +37,53 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
       main.removeCallbacks(hideLater)
       if (bar == null || !barHasStop) {
         removeAll()
-        addBar(withStop = true)
+        addWorkingBar(text)
+      } else {
+        changeStatus(text)
       }
-      status?.text = text
     }
   }
 
-  /** Deja el resultado a la vista unos segundos, sin el botón Parar, y luego se quita. */
-  fun showResult(text: String) {
+  /** Cambia el texto con un fundido corto, para que no salte. */
+  private fun changeStatus(text: String) {
+    if (text == statusText) return
+    statusText = text
+    val label = status ?: return
+    label.animate().alpha(0f).setDuration(110).withEndAction {
+      label.text = statusText
+      label.animate().alpha(1f).setDuration(160)
+    }
+  }
+
+  /** Deja el resultado a la vista unos segundos, y luego se quita. También se quita al tocarlo. */
+  fun showResult(text: String, good: Boolean) {
     main.post {
       removeAll()
-      addBar(withStop = false)
-      status?.text = text
-      main.postDelayed(hideLater, 6000)
+      addResultBar(text, good)
+      main.postDelayed(hideLater, 7000)
     }
   }
 
-  private val hideLater = Runnable { removeAll() }
+  private val hideLater = Runnable {
+    val leaving = bar
+    if (leaving == null) removeAll()
+    else leaving.animate().alpha(0f).setDuration(200).withEndAction { if (bar === leaving) removeAll() }
+  }
 
   fun hide() {
     main.post { removeAll() }
   }
 
+  /** Mueve el puntero hasta el centro de `place` y espera a que llegue. No se llama desde el hilo principal. */
+  fun pointAt(place: Bounds) {
+    main.post { pointer.moveTo(place.centerX, place.centerY) }
+    Thread.sleep(Pointer.MOVE_MS + 40)
+  }
+
   private fun removeAll() {
     main.removeCallbacks(hideLater)
     removeCard()
+    pointer.remove()
     bar?.let(::remove)
     bar = null
     status = null
@@ -91,44 +113,74 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     }
   }
 
-  private fun addBar(withStop: Boolean) {
-    val row = LinearLayout(service).apply {
-      orientation = LinearLayout.HORIZONTAL
-      gravity = Gravity.CENTER_VERTICAL
-      background = box("#111827", radius = 28)
-      setPadding(dp(16), dp(if (withStop) 6 else 14), dp(if (withStop) 6 else 16), dp(if (withStop) 6 else 14))
-    }
-    val label = text("", "#FFFFFF", 14f).apply {
-      maxLines = if (withStop) 2 else 5
-      ellipsize = TextUtils.TruncateAt.END
-    }
-    row.addView(label, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-    if (withStop) row.addView(button("Parar", "#DC2626", "#FFFFFF") { onStop() })
+  private fun addWorkingBar(text: String) {
+    val palette = pieces.palette
+    val row = barRow(palette)
+    val mark = Mark(service, ring = palette.accent, dot = palette.accent)
+    row.addView(mark, LinearLayout.LayoutParams(pieces.dp(22), pieces.dp(22)))
+    val label = barLabel(text, palette, lines = 2)
+    row.addView(label, stretched())
+    row.addView(pieces.button("Parar", palette.bad, palette.surface) { onStop() })
+    row.setPadding(pieces.dp(16), pieces.dp(6), pieces.dp(6), pieces.dp(6))
     windows.addView(row, params(Gravity.TOP, margin = 40))
+    pieces.appear(row, fromY = -12)
+    mark.pulse()
     bar = row
-    barHasStop = withStop
+    barHasStop = true
     status = label
+    statusText = text
   }
+
+  private fun addResultBar(text: String, good: Boolean) {
+    val palette = pieces.palette
+    val row = barRow(palette)
+    val color = if (good) palette.good else palette.bad
+    row.addView(Mark(service, ring = color, dot = color), LinearLayout.LayoutParams(pieces.dp(22), pieces.dp(22)))
+    row.addView(barLabel(text, palette, lines = 6), stretched())
+    row.setPadding(pieces.dp(16), pieces.dp(14), pieces.dp(18), pieces.dp(14))
+    row.setOnClickListener { removeAll() }
+    windows.addView(row, params(Gravity.TOP, margin = 40))
+    pieces.appear(row, fromY = -12)
+    bar = row
+    barHasStop = false
+  }
+
+  private fun barRow(palette: Palette) = LinearLayout(service).apply {
+    orientation = LinearLayout.HORIZONTAL
+    gravity = Gravity.CENTER_VERTICAL
+    background = pieces.box(palette.surface, radius = 30, border = palette.line)
+  }
+
+  private fun barLabel(text: String, palette: Palette, lines: Int) = pieces.text(text, palette.text, 15f).apply {
+    maxLines = lines
+    ellipsize = TextUtils.TruncateAt.END
+    setPadding(pieces.dp(12), 0, pieces.dp(12), 0)
+  }
+
+  /** Ocupa el espacio que sobra en la fila, como `flex: 1`. */
+  private fun stretched() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
   private fun addCard(title: String, question: String, options: List<String>) {
     removeCard()
+    val palette = pieces.palette
     val column = LinearLayout(service).apply {
       orientation = LinearLayout.VERTICAL
-      background = box("#FFFFFF", radius = 20, border = "#D4D4D4")
-      setPadding(dp(20), dp(20), dp(20), dp(12))
+      background = pieces.box(palette.surface, radius = 24, border = palette.line)
+      setPadding(pieces.dp(20), pieces.dp(20), pieces.dp(20), pieces.dp(12))
     }
-    column.addView(text(title, "#111111", 18f, bold = true))
-    column.addView(text(question, "#111111", 16f).apply { setPadding(0, dp(8), 0, dp(12)) })
+    column.addView(pieces.text(title, palette.text, 19f, bold = true))
+    column.addView(pieces.text(question, palette.quiet, 16f).apply { setPadding(0, pieces.dp(6), 0, pieces.dp(16)) })
     options.forEachIndexed { index, option ->
       val first = index == 0
-      val view = button(option, if (first) "#1D4ED8" else "#F5F5F5", if (first) "#FFFFFF" else "#111111") {
-        answers.offer(index)
-      }
+      val view = pieces.button(
+        option, if (first) palette.accent else palette.soft, if (first) palette.onAccent else palette.text
+      ) { answers.offer(index) }
       val size = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-      size.setMargins(0, 0, 0, dp(8))
+      size.setMargins(0, 0, 0, pieces.dp(8))
       column.addView(view, size)
     }
     windows.addView(column, params(Gravity.BOTTOM, margin = 48))
+    pieces.appear(column, fromY = 16)
     card = column
   }
 
@@ -138,6 +190,7 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   }
 
   private fun remove(view: View) {
+    view.animate().cancel()
     try {
       windows.removeView(view)
     } catch (_: IllegalArgumentException) {
@@ -146,7 +199,7 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
   }
 
   private fun params(edge: Int, margin: Int) = WindowManager.LayoutParams(
-    service.resources.displayMetrics.widthPixels - dp(24),
+    service.resources.displayMetrics.widthPixels - pieces.dp(24),
     WindowManager.LayoutParams.WRAP_CONTENT,
     // Este tipo de ventana es solo para servicios de accesibilidad y no pide otro permiso.
     WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
@@ -155,31 +208,6 @@ class Overlay(private val service: AccessibilityService, private val onStop: () 
     PixelFormat.TRANSLUCENT
   ).apply {
     gravity = edge or Gravity.CENTER_HORIZONTAL
-    y = dp(margin)
+    y = pieces.dp(margin)
   }
-
-  private fun text(content: String, color: String, size: Float, bold: Boolean = false) = TextView(service).apply {
-    text = content
-    textSize = size
-    setTextColor(Color.parseColor(color))
-    if (bold) setTypeface(Typeface.DEFAULT_BOLD, Typeface.BOLD)
-  }
-
-  private fun button(content: String, background: String, color: String, onClick: () -> Unit) =
-    text(content, color, 16f, bold = true).apply {
-      gravity = Gravity.CENTER
-      setBackground(box(background, radius = 24))
-      setPadding(dp(20), dp(12), dp(20), dp(12))
-      // Ignora el toque si otra app dibujó algo encima para engañarte.
-      filterTouchesWhenObscured = true
-      setOnClickListener { onClick() }
-    }
-
-  private fun box(color: String, radius: Int, border: String? = null) = GradientDrawable().apply {
-    setColor(Color.parseColor(color))
-    cornerRadius = dp(radius).toFloat()
-    if (border != null) setStroke(dp(1), Color.parseColor(border))
-  }
-
-  private fun dp(value: Int): Int = (value * service.resources.displayMetrics.density).toInt()
 }

@@ -129,7 +129,47 @@ class AgentLoopTest {
 
   @Test
   fun `teléfono bloqueado`() {
-    assertEquals(Status.FAILED, loop(FakePhone(null), FakeBrain("home" to "{}")).run("Algo").status)
+    val brain = FakeBrain("home" to "{}")
+    val outcome = loop(FakePhone(open).apply { locked = true }, brain).run("Algo")
+    assertEquals(Status.FAILED, outcome.status)
+    assertTrue(outcome.message.contains("bloqueado"))
+    assertTrue(brain.turns.isEmpty())
+  }
+
+  @Test
+  fun `una app que tarda en abrir no termina la tarea`() {
+    // Después de pedir que se abra, hay un rato en que no se puede leer nada.
+    val phone = FakePhone(own, own, null, null, null, open)
+    val brain = FakeBrain("open_app" to """{"name": "Reloj"}""", "done" to """{"success": true, "summary": "Abierta."}""")
+    val outcome = loop(phone, brain).run("Abre el reloj")
+    assertEquals(Status.DONE, outcome.status)
+    assertEquals(3, phone.rests)
+    assertEquals(open, brain.turns.last().screen)
+  }
+
+  @Test
+  fun `si nunca hay nada al frente, el modelo puede abrir otra app`() {
+    val phone = FakePhone(null)
+    val brain = FakeBrain("open_app" to """{"name": "Reloj"}""", "done" to """{"success": false, "summary": "No."}""")
+    loop(phone, brain).run("Abre el reloj")
+    assertNull(brain.turns.first().screen)
+    assertEquals(listOf<Action>(Action.OpenApp(clock)), phone.done)
+  }
+
+  @Test
+  fun `insistir en leer no salta los frenos`() {
+    val shop = open.copy(elements = listOf(Element(1, Role.BUTTON, "Pagar", spot)))
+    val phone = FakePhone(null, null, shop)
+    loop(phone, FakeBrain("tap" to """{"id": 1}""", "done" to """{"success": false, "summary": "No."}""")).run("Paga")
+    assertTrue(phone.done.isEmpty())
+    assertTrue(phone.pointed.isEmpty())
+  }
+
+  @Test
+  fun `el puntero va a donde toca`() {
+    val phone = FakePhone(open)
+    loop(phone, FakeBrain("tap" to """{"id": 1}""", "done" to """{"success": true, "summary": "Sí."}""")).run("Toca")
+    assertEquals(listOf(spot), phone.pointed)
   }
 
   @Test

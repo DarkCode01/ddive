@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { Text, TextInput } from 'react-native';
-
-import PhoneAgent, { type ActionRequest } from '../../modules/phone-agent';
-import { Body, Button, Card, ErrorText, messageOf, styles } from '../ui';
+import PhoneAgent, { type ActionRequest } from '../modules/phone-agent';
+import { Body, Button, ErrorText, Field, messageOf, Section, styles } from './ui';
 
 const DELAY = 5;
 
 /** Prueba las piezas sin ningún modelo. */
-export function DebugScreen() {
+export function DebugTools() {
   const [busy, setBusy] = useState(false);
   const [screenText, setScreenText] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -36,25 +34,24 @@ export function DebugScreen() {
 
   return (
     <>
-      <Card title="Ojos">
+      <Section title="Ojos">
         <Body>Toca el botón y abre el Reloj. A los {DELAY} segundos leo lo que haya en pantalla; luego vuelve aquí.</Body>
         <Button title={busy ? 'Esperando…' : `Leer en ${DELAY} segundos`} disabled={busy} onPress={read} />
         <ErrorText>{error}</ErrorText>
         {screenText !== null && (
-          <Text selectable style={styles.mono}>
+          <Body selectable style={styles.mono}>
             {screenText}
-          </Text>
+          </Body>
         )}
-      </Card>
+      </Section>
 
-      <Card title="Manos">
+      <Section title="Manos">
         <Body>Usa un número de la lista. Toca el botón y vuelve a la misma pantalla antes de {DELAY} segundos.</Body>
-        <TextInput
+        <Field
           accessibilityLabel="Número del elemento"
           keyboardType="number-pad"
           onChangeText={setId}
           placeholder="Número"
-          style={styles.input}
           value={id}
         />
         <Button
@@ -62,27 +59,24 @@ export function DebugScreen() {
           disabled={busy || !hasNumber}
           onPress={() => act({ tool: 'tap', id: number })}
         />
-        <TextInput
+        <Field
           accessibilityLabel="Texto para escribir"
           onChangeText={setText}
           placeholder="Texto para escribir"
-          style={styles.input}
           value={text}
         />
         <Button
-          kind="plain"
           title={`Escribir en ${DELAY} segundos`}
           disabled={busy || !hasNumber || text === ''}
           onPress={() => act({ tool: 'type', id: number, text })}
         />
         <Button
-          kind="plain"
           title={`Deslizar hacia abajo en ${DELAY} segundos`}
           disabled={busy}
           onPress={() => act({ tool: 'scroll', direction: 'down' })}
         />
         {result !== null && <Body>{result}</Body>}
-      </Card>
+      </Section>
     </>
   );
 }

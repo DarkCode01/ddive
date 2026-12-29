@@ -25,6 +25,9 @@ interface Brain {
   fun next(turn: Turn): Decision
 }
 
+/** Un paso terminado, como se muestra en la app. */
+data class Line(val what: String, val result: String, val ok: Boolean)
+
 enum class Status { DONE, FAILED, STOPPED }
 
 data class Outcome(
@@ -48,8 +51,10 @@ class AgentLoop(
   /** Permite capturas. Hace falta que el modelo acepte imágenes. */
   private val canLook: Boolean = false,
   private val clock: () -> Long = System::currentTimeMillis,
-  /** Recibe una línea por cada cosa que pasa, para mostrarla en vivo. */
-  private val log: (String) -> Unit = {}
+  /** Recibe cada paso terminado. */
+  private val log: (Line) -> Unit = {},
+  /** Recibe lo que está por hacer, para mostrarlo en vivo. */
+  private val announce: (String) -> Unit = {}
 ) {
   private val steps = Steps(phone, gate, human)
   private val history = mutableListOf<String>()
@@ -66,7 +71,11 @@ class AgentLoop(
       limitReached()?.let { return end(Status.FAILED, it) }
       phone.settle()
       if (human.stopped) return stopped()
-      val screen = phone.read() ?: return end(Status.FAILED, "No pude leer la pantalla. ¿Se bloqueó el teléfono?")
+      // Mientras una app se abre no hay nada que leer por un momento: eso no es un fallo.
+      val seen = phone.readPatiently(human, READ_TRIES)
+      if (human.stopped) return stopped()
+      if (phone.locked) return end(Status.FAILED, "El teléfono está bloqueado. Desbloquéalo y empieza otra vez.")
+      val screen = seen ?: NOTHING
 
       stepCount++
       val visible = if (gate.canSee(screen)) screen else null
@@ -90,7 +99,6 @@ class AgentLoop(
       if (goingInCircles(action, screen)) return end(Status.FAILED, "Me quedé dando vueltas en el mismo paso.")
       when (action) {
         is Action.AskUser -> {
-          log(action.describe(null))
           val answer = human.choose(action.question, action.options)
           if (human.stopped) return stopped()
           remember(decision, action.describe(null), answer?.let { "respondió \"$it\"" } ?: "no respondió", answer == null)
@@ -106,6 +114,7 @@ class AgentLoop(
       }
 
       val what = action.describe(visible)
+      announce(what)
       when (val result = steps.run(action, screen)) {
         StepResult.Done -> remember(decision, what, "hecho", failed = false)
         is StepResult.NotDone -> remember(decision, what, "no se pudo: ${result.why}", failed = true)
@@ -155,7 +164,7 @@ class AgentLoop(
     failuresInARow = if (failed) failuresInARow + 1 else 0
     val note = decision.args?.optString("note").orEmpty().trim()
     history += "$what: $result" + if (note.isEmpty()) "" else " (nota: ${note.take(300)})"
-    log("$what: $result")
+    log(Line(what, result, ok = !failed))
   }
 
   private fun stopped() = end(Status.STOPPED, "Lo paraste.")
@@ -165,5 +174,11 @@ class AgentLoop(
 
   private companion object {
     const val FEW_NAMES = 4
+
+    /** Con la pausa de `rest`, unos seis segundos. */
+    const val READ_TRIES = 20
+
+    /** Cuando no hay ninguna app al frente. Cuenta como oculta: solo se puede abrir otra o ir atrás. */
+    val NOTHING = Screen("", "ninguna app", emptyList())
   }
 }

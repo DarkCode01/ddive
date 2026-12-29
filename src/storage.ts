@@ -26,6 +26,19 @@ export function useStored<T>(name: string, initial: T): [T, (value: T) => void] 
   return [json === null ? initial : (JSON.parse(json) as T), save];
 }
 
+// useSyncExternalStore compara por referencia: con el texto unido, solo cambia si cambió la lista.
+const allowedApps = () => PhoneAgent.getAllowedApps().join('\n');
+
+/** Los paquetes de las apps que Ddive puede usar. */
+export function useAllowedApps(): [string[], (packages: string[]) => void] {
+  const joined = useSyncExternalStore(subscribe, allowedApps);
+  const save = (packages: string[]) => {
+    PhoneAgent.setAllowedApps(packages);
+    notify();
+  };
+  return [joined === '' ? [] : joined.split('\n'), save];
+}
+
 /** Si hay una llave guardada. La llave en sí no se puede leer desde TypeScript. */
 export function useHasKey(): boolean {
   return useSyncExternalStore(subscribe, () => PhoneAgent.hasKey());

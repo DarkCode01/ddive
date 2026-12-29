@@ -2,7 +2,7 @@
 
 Agente personal para Android: lee la pantalla y toca por ti, con el modelo de IA que elijas. Usa OpenRouter con la llave de cada quien; el repo no lleva ninguna.
 
-**Estado: las 7 fases están escritas.** Falta probarlas en un teléfono: hasta ahora solo corrieron las pruebas de las reglas en una computadora.
+**Estado: en pruebas en un teléfono real.** Escribes o dictas qué quieres, y el modelo elige cada paso.
 
 ## Correrla en tu teléfono
 
@@ -39,9 +39,16 @@ Crea la llave solo para esta app y ponle un tope de gasto en OpenRouter. Cada ta
 
 **La fase 5 pasa si** la alarma queda puesta y, al pedirle que use una app que no marcaste, dice que no puede.
 
+## El botón flotante
+
+Se activa en **Ajustes > Botón flotante**. Queda encima de cualquier app: tócalo, escribe o dicta la tarea y toca **Empezar**. Puedes arrastrarlo, y se esconde mientras Ddive trabaja y con el teléfono bloqueado.
+
+Usa el mismo modelo, los mismos frenos y los mismos topes que la pantalla **Tarea**. Mientras trabaja sigue usando tu pantalla: si abres otra app, lo confundes.
+
 ## Voz y capturas
 
 - **Dictar:** en **Tarea**, llena el texto con el reconocedor de voz de tu teléfono, que puede mandar el audio a su proveedor. No empieza nada hasta que tocas **Empezar**.
+- **Idioma:** se elige en **Ajustes** y no depende del idioma del teléfono. Si falta en el teléfono, se baja en los ajustes de voz de la app de Google.
 - **Decir el resultado:** se activa en **Ajustes**.
 - **Capturas:** vienen apagadas y piden Android 14. Solo se mandan de apps que marcaste, cuando el texto no alcanza, y nunca en una pantalla con contraseña. Tocar un punto de una captura siempre te pide permiso.
 
@@ -72,7 +79,7 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
 ## Dónde está cada cosa
 
 - `app.config.ts`: nombre de la app e identificador de Android.
-- `src/`: la interfaz, en TypeScript.
+- `src/`: la interfaz, en TypeScript. Los colores están en `src/theme.ts`, y repetidos en `Pieces.kt`.
 - `evals/tasks.json`: las 10 tareas de medición.
 - `modules/phone-agent/src/PhoneAgentModule.ts`: lo que TypeScript puede pedirle a Kotlin.
 - `modules/phone-agent/android/.../`: el lado de Kotlin, con comentarios que lo comparan con TypeScript.
@@ -81,8 +88,10 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
   - `AgentLoop.kt`: el ciclo de mirar, preguntar al modelo, revisar los frenos y actuar.
   - `OpenRouter.kt`: lo que se le manda al modelo y cómo se lee su respuesta.
   - `KeyVault.kt` y `Runs.kt`: la llave cifrada y la tarea en curso.
-  - `Voice.kt` y `Camera.kt`: dictar, hablar y tomar capturas.
-  - `Gate.kt`, `Steps.kt` y `Overlay.kt`: los frenos, el paso completo y lo que se ve encima de otras apps.
+  - `Voice.kt`, `Speech.kt` y `Camera.kt`: dictar, hablar y tomar capturas.
+  - `Launcher.kt`: el botón flotante y su tarjeta.
+  - `Gate.kt` y `Steps.kt`: los frenos y el paso completo.
+  - `Overlay.kt`, `Pointer.kt` y `Pieces.kt`: la barra, las preguntas, el puntero y sus colores.
   - `Action.kt` y `Hands.kt`: las acciones y cómo se hacen.
   - `ScreenReader.kt` y `Screen.kt`: convierten la pantalla en la lista.
 - `android/`: la genera Expo en cada compilación y no se sube. No la edites a mano.

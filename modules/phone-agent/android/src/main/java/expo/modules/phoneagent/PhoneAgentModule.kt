@@ -91,12 +91,10 @@ class PhoneAgentModule : Module() {
       inBackground(promise) { OpenRouter.checkKey(savedKey()) }
     }
 
-    // `request` es un TaskRequest en JSON.
-    Function("startTask") { request: String ->
-      if (!service().startTask(TaskRequest(JSONObject(request)), savedKey())) {
-        throw IllegalStateException("Ya hay una tarea en curso.")
-      }
-    }
+    Function("startTask") { task: String -> service().startTask(task) }
+
+    // Se llama después de cambiar el ajuste, para que el botón aparezca o se vaya enseguida.
+    Function("refreshButton") { AgentService.instance?.refreshButton() }
 
     Function("stopTask") { AgentService.instance?.stop() }
 
@@ -104,6 +102,7 @@ class PhoneAgentModule : Module() {
 
     AsyncFunction("listen") { promise: Promise ->
       Listener(context).listen(
+        Store(context).language,
         onText = { promise.resolve(it) },
         onError = { promise.reject("ERR_PHONE_AGENT", it, null) }
       )

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import PhoneAgent, { type Run, type TaskRequest } from '../modules/phone-agent';
-import { useChosenModel } from './models';
+import PhoneAgent, { type Run } from '../modules/phone-agent';
 import { useStored } from './storage';
 
 const parse = (json: string | null) => (json === null ? null : (JSON.parse(json) as Run));
@@ -16,26 +15,14 @@ export function useRun(): Run | null {
   return run;
 }
 
-export type Options = { look: boolean; speak: boolean };
+export type Options = { look: boolean; speak: boolean; language: 'es' | 'en' };
 
-export function useOptions() {
-  return useStored<Options>('options', { look: false, speak: false });
-}
+const DEFAULT_OPTIONS: Options = { look: false, speak: false, language: 'es' };
 
-/** Devuelve una función que empieza una tarea con el modelo y los ajustes elegidos. Lanza un error si no se puede. */
-export function useStartTask(): (task: string) => void {
-  const [model] = useChosenModel();
-  const [options] = useOptions();
-  return (task) => {
-    const request: TaskRequest = {
-      task,
-      model: model.id,
-      reasoning: model.reasoning,
-      look: options.look && model.images,
-      speak: options.speak,
-    };
-    PhoneAgent.startTask(JSON.stringify(request));
-  };
+export function useOptions(): [Options, (change: Partial<Options>) => void] {
+  const [saved, save] = useStored<Partial<Options>>('options', {});
+  const options = { ...DEFAULT_OPTIONS, ...saved };
+  return [options, (change) => save({ ...options, ...change })];
 }
 
 export function costText(costUsd: number): string {

@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
  * Hace las acciones en el teléfono. Se llama desde un hilo aparte, nunca desde el principal,
  * porque espera a que terminen los gestos.
  */
-class Hands(private val service: AccessibilityService) {
+class Hands(private val service: AccessibilityService, private val frontPackage: () -> String?) {
 
   /** null si salió bien; si no, por qué no se pudo. */
   fun perform(action: Action, snapshot: ScreenReader.Snapshot?): String? = when (action) {
@@ -92,14 +92,29 @@ class Hands(private val service: AccessibilityService) {
       moveTo(x, if (action.forward) low else high)
       lineTo(x, if (action.forward) high else low)
     }
-    return gesture(path, durationMs = 300)
+    // Despacio, para que se vea y la lista no salga disparada.
+    return gesture(path, durationMs = 450)
   }
 
   private fun open(app: App): String? {
     val intent = service.packageManager.getLaunchIntentForPackage(app.packageName)
       ?: return "${app.label} no se puede abrir."
-    service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    return null
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // Si ya estaba abierta en otra pantalla, Android la trae como estaba. A veces ignora el primer pedido.
+    repeat(2) {
+      service.startActivity(intent)
+      if (arrives(app)) return null
+    }
+    return "${app.label} no terminó de abrir. Puede haber un aviso encima."
+  }
+
+  /** Espera a que la app esté al frente y se pueda leer. */
+  private fun arrives(app: App): Boolean {
+    repeat(20) {
+      if (frontPackage() == app.packageName) return true
+      Thread.sleep(200)
+    }
+    return false
   }
 
   private fun global(id: Int): String? = if (service.performGlobalAction(id)) null else "Android no aceptó la acción."

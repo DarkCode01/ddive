@@ -3,8 +3,16 @@ package expo.modules.phoneagent
 // Dos interfaces para que esta lógica no dependa de Android y se pueda probar con versiones de mentira.
 
 interface Phone {
-  /** Lo que se ve ahora, o null si no se puede leer. */
+  /** Lo que se ve ahora, o null si no se puede leer. Pasa un momento mientras una app se abre. */
   fun read(): Screen?
+
+  val locked: Boolean
+
+  /** Una pausa corta, para volver a intentar algo. */
+  fun rest()
+
+  /** Lleva el puntero hasta ahí, para que veas dónde va a tocar. */
+  fun pointAt(place: Bounds)
 
   /** Hace la acción sobre la última lectura. null si salió bien; si no, por qué no. */
   fun perform(action: Action): String?
@@ -41,6 +49,16 @@ sealed interface StepResult {
   data object Stopped : StepResult
 }
 
+/** Lee la pantalla, y si no se puede todavía, insiste un rato. null si nunca se pudo o si hay que dejarlo. */
+fun Phone.readPatiently(human: Human, tries: Int): Screen? {
+  repeat(tries) {
+    if (human.stopped || locked) return null
+    read()?.let { return it }
+    rest()
+  }
+  return null
+}
+
 /** Un paso completo: revisa los frenos, pide permiso si toca, comprueba que nada cambió y actúa. */
 class Steps(private val phone: Phone, private val gate: Gate, private val human: Human) {
 
@@ -53,7 +71,9 @@ class Steps(private val phone: Phone, private val gate: Gate, private val human:
 
     // Entre que se leyó la pantalla y ahora pudo pasar un rato: se lee otra vez
     // y se busca el mismo elemento, para no tocar otra cosa que quedó en su lugar.
-    val now = phone.read()
+    placeOf(action, seen)?.let(phone::pointAt)
+    val now = phone.readPatiently(human, tries = 5)
+    if (human.stopped) return StepResult.Stopped
     val current = relocate(action, seen, now) ?: return StepResult.NotDone("La pantalla cambió antes de actuar.")
     val again = gate.check(current, now)
     if (again is Verdict.Deny) return StepResult.Denied(again.reason)
@@ -61,9 +81,14 @@ class Steps(private val phone: Phone, private val gate: Gate, private val human:
       return StepResult.NotDone("La pantalla cambió antes de actuar.")
     }
 
-    if (human.stopped) return StepResult.Stopped
     val problem = phone.perform(current)
     return if (problem == null) StepResult.Done else StepResult.NotDone(problem)
+  }
+
+  private fun placeOf(action: Action, seen: Screen?): Bounds? = when (action) {
+    is Action.TapAt -> Bounds(action.x, action.y, action.x, action.y)
+    is Action.Tap, is Action.Type -> action.targetId?.let { seen?.find(it) }?.bounds
+    else -> null
   }
 
   /** La misma acción sobre la pantalla de ahora, o null si ya no aplica. */

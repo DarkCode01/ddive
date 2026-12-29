@@ -1,6 +1,7 @@
 package expo.modules.phoneagent
 
 import android.content.Context
+import org.json.JSONObject
 
 /** Guarda cosas pequeñas en el teléfono, como `localStorage`. Se borra al desinstalar. */
 class Store(context: Context) {
@@ -18,6 +19,12 @@ class Store(context: Context) {
   var allowedPackages: Set<String>
     get() = get(ALLOWED).orEmpty().lines().filter { it.isNotEmpty() }.toSet()
     set(value) = set(ALLOWED, value.joinToString("\n"))
+
+  /** El idioma en que hablas, según Ajustes. */
+  val language: Language get() = languageOf(JSONObject(get("ui.options") ?: "{}").optString("language"))
+
+  /** Si quieres el botón flotante. Lo guarda la pantalla de Ajustes. */
+  val buttonOn: Boolean get() = get("ui.button") == "true"
 
   private companion object {
     const val ALLOWED = "allowed_packages"

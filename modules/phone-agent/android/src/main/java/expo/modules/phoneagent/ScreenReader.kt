@@ -36,6 +36,9 @@ class ScreenReader(private val service: AccessibilityService) {
     return apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused } ?: apps.maxByOrNull { it.layer }
   }
 
+  /** El paquete de la app que está al frente, cuando ya se puede leer. */
+  fun frontPackage(): String? = frontWindow()?.root?.packageName?.toString()
+
   private fun appName(packageName: String): String = try {
     val packages = service.packageManager
     packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()

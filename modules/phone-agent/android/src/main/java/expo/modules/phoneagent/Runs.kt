@@ -19,7 +19,7 @@ object Runs {
   var running = false
     private set
   private var outcome: Outcome? = null
-  private val lines = mutableListOf<String>()
+  private val lines = mutableListOf<Line>()
 
   // `@Synchronized` deja entrar a un solo hilo a la vez.
   /** false si ya hay una tarea en curso. */
@@ -37,7 +37,7 @@ object Runs {
   }
 
   @Synchronized
-  fun add(line: String) {
+  fun add(line: Line) {
     lines += line
     tell()
   }
@@ -58,7 +58,7 @@ object Runs {
       .put("task", task)
       .put("model", model)
       .put("running", running)
-      .put("lines", JSONArray(lines))
+      .put("lines", JSONArray(lines.map { JSONObject().put("what", it.what).put("result", it.result).put("ok", it.ok) }))
     outcome?.let {
       run.put(
         "outcome",

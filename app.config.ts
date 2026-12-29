@@ -10,8 +10,10 @@ const ANDROID_PACKAGE = 'com.darkcode01.ddive';
 const config: ExpoConfig = {
   name: APP_NAME,
   slug: 'ddive',
-  version: '0.1.0',
+  version: '0.2.0',
   orientation: 'portrait',
+  // Claro u oscuro, según el teléfono.
+  userInterfaceStyle: 'automatic',
   platforms: ['android'],
   android: {
     package: ANDROID_PACKAGE,

@@ -19,6 +19,18 @@ class FakePhone(vararg screens: Screen?) : Phone {
 
   override fun settle() {}
 
+  override var locked = false
+  var rests = 0
+  val pointed = mutableListOf<Bounds>()
+
+  override fun rest() {
+    rests++
+  }
+
+  override fun pointAt(place: Bounds) {
+    pointed += place
+  }
+
   var picture: Picture? = null
   var captures = 0
 
