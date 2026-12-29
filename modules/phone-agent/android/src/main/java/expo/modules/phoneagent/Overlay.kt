@@ -12,6 +12,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,8 +23,6 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
   /** Lo que puedes hacer desde la barra. */
   interface Events {
     fun onStop()
-
-    fun onResume()
 
     /** Tocaste la barra para decirle algo. */
     fun onSteer()
@@ -37,7 +36,7 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
   private val pieces = Pieces(service)
   private val pointer = Pointer(service, pieces)
   private var bar: View? = null
-  private var barMode = Mode.RESULT
+  private var barIsResult = false
   private var status: TextView? = null
   private var statusText = ""
   private var card: View? = null
@@ -50,22 +49,46 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     main.post {
       // Si seguía a la vista el resultado anterior, se cambia por una barra nueva.
       main.removeCallbacks(hideLater)
-      if (bar == null || barMode != Mode.WORKING) {
+      if (bar == null || barIsResult) {
         removeAll()
-        addTaskBar(text, Mode.WORKING)
+        addTaskBar(text)
       } else {
         changeStatus(text)
       }
     }
   }
 
-  /** El control lo tienes tú: la barra ofrece seguir. */
-  fun showPaused() {
-    main.post {
-      if (barMode == Mode.PAUSED && bar != null) return@post
-      removeAll()
-      addTaskBar("En pausa. Tócame para cambiar algo", Mode.PAUSED)
+  /**
+   * Hace un gesto del agente que empieza en ese punto. Si ahí está la barra, la vuelve transparente a los toques
+   * mientras dura: si no, el agente tocaría su propia barra en vez de la app. No se llama desde el hilo principal.
+   */
+  fun <T> underBar(x: Int, y: Int, gesture: () -> T): T {
+    val covered = CompletableFuture<Boolean>()
+    main.post { covered.complete(placeOfBar()?.contains(x, y) == true && barTakesTouches(false)) }
+    if (!covered.get()) return gesture()
+    // Android tarda un par de cuadros en aplicarlo.
+    Thread.sleep(100)
+    try {
+      return gesture()
+    } finally {
+      main.post { barTakesTouches(true) }
     }
+  }
+
+  private fun placeOfBar(): Bounds? {
+    val view = bar ?: return null
+    val corner = IntArray(2).also(view::getLocationOnScreen)
+    return Bounds(corner[0], corner[1], corner[0] + view.width, corner[1] + view.height)
+  }
+
+  /** false si ya no hay barra. */
+  private fun barTakesTouches(takes: Boolean): Boolean {
+    val view = bar ?: return false
+    val params = view.layoutParams as WindowManager.LayoutParams
+    val ignore = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+    params.flags = if (takes) params.flags and ignore.inv() else params.flags or ignore
+    windows.updateViewLayout(view, params)
+    return true
   }
 
   /** Cambia el texto con un fundido corto, para que no salte. */
@@ -117,7 +140,8 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
    * Muestra una pregunta y espera. Devuelve la posición de la opción elegida, o null si nadie
    * respondió a tiempo o si `cancelled` se vuelve true. No se llama desde el hilo principal.
    *
-   * Con `countdown`, si no haces nada en ese tiempo vale la primera opción, y tocar la pantalla elige la última.
+   * Con `countdown`, si no haces nada en ese tiempo vale la primera opción. Tocar fuera de la tarjeta detiene la
+   * cuenta, y entonces espera a que elijas.
    */
   fun ask(
     title: String,
@@ -129,13 +153,16 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
   ): Int? {
     answers.clear()
     main.post {
-      addCard(title, question, options, answerIfTouchedOutside = if (countdown) options.lastIndex else null)
+      addCard(title, question, options, stopsCountdown = countdown)
     }
     try {
       repeat(timeoutSeconds * 5) { fifth ->
         if (countdown && fifth % 5 == 0) main.post { firstButton?.text = "${options[0]} (${timeoutSeconds - fifth / 5})" }
         if (cancelled()) return null
-        answers.poll(200, TimeUnit.MILLISECONDS)?.let { return it }
+        val answer = answers.poll(200, TimeUnit.MILLISECONDS) ?: return@repeat
+        if (answer != HOLD) return answer
+        main.post { firstButton?.text = options[0] }
+        return waitForAnswer(cancelled)
       }
       return if (countdown && !cancelled()) 0 else null
     } finally {
@@ -143,23 +170,28 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     }
   }
 
-  private fun addTaskBar(text: String, mode: Mode) {
+  /** Espera un minuto más, ya sin cuenta atrás. */
+  private fun waitForAnswer(cancelled: () -> Boolean): Int? {
+    repeat(300) {
+      if (cancelled()) return null
+      answers.poll(200, TimeUnit.MILLISECONDS)?.let { if (it != HOLD) return it }
+    }
+    return null
+  }
+
+  private fun addTaskBar(text: String) {
     val palette = pieces.palette
     val row = barRow(palette)
     val mark = Mark(service, ring = palette.accent, dot = palette.accent)
     row.addView(mark, LinearLayout.LayoutParams(pieces.dp(22), pieces.dp(22)))
     val label = barLabel(text, palette, lines = 2)
     row.addView(label, stretched())
-    if (mode == Mode.PAUSED) {
-      val gap = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-      gap.setMargins(0, 0, pieces.dp(6), 0)
-      row.addView(pieces.button("Seguir", palette.accent, palette.onAccent) { events.onResume() }, gap)
-    }
     row.addView(pieces.button("Parar", palette.bad, palette.surface) { events.onStop() })
     row.setOnClickListener { events.onSteer() }
     row.contentDescription = "Tocar para decirle algo a Ddive"
     row.setOnTouchListener { _, event ->
-      if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) onOutsideTouch()
+      // Tocar una pregunta no es tocar la app.
+      if (event.actionMasked == MotionEvent.ACTION_OUTSIDE && card == null) events.onScreenTouched()
       false
     }
     row.setPadding(pieces.dp(16), pieces.dp(6), pieces.dp(6), pieces.dp(6))
@@ -167,15 +199,11 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
     windows.addView(row, params)
     pieces.appear(row, fromY = -12)
-    if (mode == Mode.WORKING) mark.pulse()
+    mark.pulse()
     bar = row
-    barMode = mode
+    barIsResult = false
     status = label
     statusText = text
-  }
-
-  private fun onOutsideTouch() {
-    if (card == null) events.onScreenTouched()
   }
 
   private fun addResultBar(text: String, good: Boolean) {
@@ -189,7 +217,7 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     windows.addView(row, params(Gravity.TOP, margin = 40))
     pieces.appear(row, fromY = -12)
     bar = row
-    barMode = Mode.RESULT
+    barIsResult = true
   }
 
   private fun barRow(palette: Palette) = LinearLayout(service).apply {
@@ -207,7 +235,7 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
   /** Ocupa el espacio que sobra en la fila, como `flex: 1`. */
   private fun stretched() = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
-  private fun addCard(title: String, question: String, options: List<String>, answerIfTouchedOutside: Int?) {
+  private fun addCard(title: String, question: String, options: List<String>, stopsCountdown: Boolean) {
     removeCard()
     val palette = pieces.palette
     val column = LinearLayout(service).apply {
@@ -228,10 +256,10 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
       column.addView(view, size)
     }
     val params = params(Gravity.BOTTOM, margin = 48)
-    if (answerIfTouchedOutside != null) {
+    if (stopsCountdown) {
       params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
       column.setOnTouchListener { _, event ->
-        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) answers.offer(answerIfTouchedOutside)
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) answers.offer(HOLD)
         false
       }
     }
@@ -246,8 +274,6 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
     firstButton = null
   }
 
-  private enum class Mode { WORKING, PAUSED, RESULT }
-
   private fun params(edge: Int, margin: Int) = WindowManager.LayoutParams(
     service.resources.displayMetrics.widthPixels - pieces.dp(24),
     WindowManager.LayoutParams.WRAP_CONTENT,
@@ -259,5 +285,10 @@ class Overlay(private val service: AccessibilityService, private val events: Eve
   ).apply {
     gravity = edge or Gravity.CENTER_HORIZONTAL
     y = pieces.dp(margin)
+  }
+
+  private companion object {
+    /** No es una opción: quiere decir que tocaste fuera de la tarjeta. */
+    const val HOLD = -1
   }
 }

@@ -22,7 +22,6 @@ export type Options = {
   /** Cómo te gusta que trabaje, en tus palabras. */
   preferences: string;
   speed: 'calm' | 'normal' | 'fast';
-  pauseOnTouch: boolean;
 };
 
 const DEFAULT_OPTIONS: Options = {
@@ -31,7 +30,6 @@ const DEFAULT_OPTIONS: Options = {
   language: 'es',
   preferences: '',
   speed: 'normal',
-  pauseOnTouch: true,
 };
 
 export function useOptions(): [Options, (change: Partial<Options>) => void] {

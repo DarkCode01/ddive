@@ -232,7 +232,7 @@ class OpenRouter(
         .put(tool("wait", "Espera a que algo cargue.", mapOf("seconds" to property("integer", "De 1 a 5."))))
         .put(
           tool(
-            "ask_user", "Pregunta algo que solo la persona sabe y sin lo cual no puedes seguir.",
+            "ask_user", "Pregunta un dato que solo la persona sabe y sin el cual no puedes seguir. Nunca para pedir permiso ni para confirmar que sigas: de eso se encarga la app.",
             mapOf(
               "question" to property("string", "La pregunta, corta."),
               "options" to property("array", "Dos o tres respuestas posibles.").put("items", JSONObject().put("type", "string"))

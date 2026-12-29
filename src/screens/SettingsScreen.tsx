@@ -245,12 +245,6 @@ function WorkSection() {
         <Body>Velocidad de los movimientos</Body>
         <Segments options={SPEEDS} selected={options.speed} onSelect={(speed) => setOptions({ speed })} />
       </View>
-      <SwitchRow
-        label="Pausar si toco la pantalla"
-        note="Te devuelve el control hasta que toques Seguir. Para corregirlo a mitad de una tarea, toca la barra de arriba."
-        value={options.pauseOnTouch}
-        onChange={(pauseOnTouch) => setOptions({ pauseOnTouch })}
-      />
       <View style={local.group}>
         <Body>Tus preferencias</Body>
         <Field

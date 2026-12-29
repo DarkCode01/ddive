@@ -126,7 +126,10 @@ class AgentLoop(
       costUsd += decision.costUsd
       if (human.stopped) return stopped()
       // Lo decidió viendo una pantalla que tú pudiste cambiar: se vuelve a mirar.
-      if (human.paused || hearCorrections()) continue
+      if (human.paused || hearCorrections()) {
+        turns--
+        continue
+      }
 
       follow(decision, screen, picture)?.let { return it }
     }
@@ -243,9 +246,10 @@ class AgentLoop(
     while (human.paused && !human.stopped) phone.rest()
     pausedMs += clock() - since
     pending = null
+    failuresInARow = 0
     progress.reset()
     hearCorrections()
-    if (!human.stopped) history += "La persona usó el teléfono y te devolvió el control. Mira la pantalla otra vez"
+    if (!human.stopped) history += "La persona usó el teléfono un momento y pudo cambiar algo. Mira la pantalla otra vez"
   }
 
   /** true si le dijiste algo nuevo. */

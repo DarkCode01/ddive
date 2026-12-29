@@ -369,7 +369,7 @@ class AgentLoopTest {
     val brain = FakeBrain(done)
     assertEquals(Status.DONE, loop(phone, brain, human).run("Algo").status)
     assertTrue(phone.rests >= 2)
-    assertTrue(brain.turns.single().history.single().contains("devolvió el control"))
+    assertTrue(brain.turns.single().history.single().contains("pudo cambiar algo"))
   }
 
   @Test
@@ -379,5 +379,105 @@ class AgentLoopTest {
     assertEquals(Status.FAILED, outcome.status)
     assertNull(brain.turns[2].warning)
     assertTrue(brain.turns[3].warning != null)
+  }
+
+  /** Alguien que contesta como FakeHuman, pero con el Control de verdad, el mismo que usa el servicio. */
+  private class Holder(val control: Control = Control { 0 }, private val base: Human = FakeHuman()) : Human by base {
+    override val stopped get() = control.stopped
+    override val paused get() = control.paused
+    override fun takeCorrections() = control.takeCorrections()
+  }
+
+  @Test
+  fun `una tarea completa no se detiene sola en ningún paso`() {
+    val human = FakeHuman()
+    val holder = Holder(base = human)
+    val phone = object : Phone by Chat() {
+      val pausesSeen = mutableListOf<Boolean>()
+      private val chat = Chat()
+      override fun read() = chat.read().also { pausesSeen += holder.paused }
+      override fun perform(action: Action) = chat.perform(action).also { pausesSeen += holder.paused }
+      override fun rest() = throw AssertionError("Se quedó esperando.")
+    }
+    val brain = FakeBrain(
+      "open_app" to """{"name": "Chat"}""",
+      "scroll" to """{"direction": "down"}""",
+      "back" to "{}",
+      write,
+      send,
+      "home" to "{}",
+      done
+    ).apply { messages = listOf(Message("Ana", "llego tarde")) }
+    val outcome = chatLoop(phone, brain, holder).run("Dile a Ana que llego tarde")
+    assertEquals(Status.DONE, outcome.status)
+    assertTrue(phone.pausesSeen.size > 12 && phone.pausesSeen.none { it })
+    assertTrue(human.asked.isEmpty())
+  }
+
+  @Test
+  fun `al cerrar la tarjeta de corregir sigue solo, digas algo o no`() {
+    listOf(null, "mejor a Luis").forEach { change ->
+      val holder = Holder()
+      val phone = object : Phone by FakePhone(open) {
+        var rests = 0
+
+        // La tarjeta está abierta un rato, y después la cierras.
+        override fun rest() {
+          if (++rests == 3) {
+            change?.let(holder.control::correct)
+            holder.control.closeCorrection()
+          }
+        }
+      }
+      val brain = FakeBrain("tap" to """{"id": 1}""", done)
+      brain.whileThinking = { if (it == 1) holder.control.openCorrection() }
+      assertEquals(Status.DONE, loop(phone, brain, holder).run("Toca").status)
+      assertEquals(3, phone.rests)
+      assertEquals(listOfNotNull(change), brain.turns.last().corrections)
+    }
+  }
+
+  @Test
+  fun `si tocas mientras piensa, espera, vuelve a mirar y sigue solo`() {
+    var now = 0L
+    val holder = Holder(Control { now })
+    val other = open.copy(elements = listOf(Element(1, Role.BUTTON, "Alarma", spot)))
+    var screen = open
+    val done = mutableListOf<Action>()
+    val phone = object : Phone by FakePhone(open) {
+      override fun read() = screen
+      override fun perform(action: Action): String? = null.also { done += action }
+      override fun rest() { now += 300 }
+    }
+    val brain = FakeBrain("tap" to """{"id": 1}""", "done" to """{"success": true, "summary": "Sí."}""")
+    brain.whileThinking = {
+      if (it == 1) {
+        holder.control.touched()
+        screen = other
+      }
+    }
+    val outcome = loop(phone, brain, holder).run("Toca")
+    assertEquals(Status.DONE, outcome.status)
+    // Lo que decidió con la pantalla de antes no se hizo, y no gastó un paso.
+    assertTrue(done.isEmpty())
+    assertEquals(1, outcome.steps)
+    assertEquals(other, brain.turns.last().screen)
+    assertTrue(now in Control.YIELD_MS..Control.YIELD_MS + 300)
+  }
+
+  @Test
+  fun `tocar la pantalla no aprueba ni adelanta un envío`() {
+    var now = 0L
+    val human = FakeHuman()
+    val holder = Holder(Control { now }, human)
+    val chat = Chat()
+    val phone = object : Phone by chat {
+      override fun rest() { now += 300 }
+      override fun settle() { holder.control.touched() }
+    }
+    val brain = FakeBrain(write, send, "done" to """{"success": true, "summary": "Sí."}""")
+    chatLoop(phone, brain, holder).run("Contéstale algo a Ana")
+    assertTrue(chat.sent.isEmpty())
+    assertEquals(listOf("llego tarde"), human.asked)
   }
 }

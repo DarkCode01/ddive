@@ -91,7 +91,7 @@ class Approvals(
     return if (granted) Ticket.Granted(send) else Ticket.Refused
   }
 
-  /** Si paraste o tomaste el control en medio de la pregunta, eso no es un no. */
+  /** Si paraste o fuiste a corregir algo en medio de la pregunta, eso no es un no. */
   private fun remember(key: String) {
     if (!human.stopped && !human.paused) refused += key
   }

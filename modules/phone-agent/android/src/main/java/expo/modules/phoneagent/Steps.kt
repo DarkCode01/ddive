@@ -27,7 +27,7 @@ interface Human {
   /** true cuando tocaste Parar. */
   val stopped: Boolean
 
-  /** true mientras el control lo tienes tú. */
+  /** true mientras usas el teléfono o escribes un cambio. Termina sin que digas nada. */
   val paused: Boolean
 
   /** Lo que le dijiste mientras trabajaba, desde la última vez que se preguntó. */
@@ -88,7 +88,7 @@ class Steps(
       is Ticket.Blocked -> return StepResult.Denied(ticket.why)
       Ticket.Refused -> return when {
         human.stopped -> StepResult.Stopped
-        human.paused -> StepResult.NotDone(TOOK_CONTROL)
+        human.paused -> StepResult.NotDone(WAITING)
         else -> StepResult.Refused
       }
       is Ticket.Granted -> ticket.send
@@ -102,7 +102,7 @@ class Steps(
     val current = relocate(action, seen, now) ?: return StepResult.NotDone("La pantalla cambió antes de actuar.")
     val again = gate.check(current, now)
     if (again is Verdict.Deny) return StepResult.Denied(again.reason)
-    if (human.paused) return StepResult.NotDone(TOOK_CONTROL)
+    if (human.paused) return StepResult.NotDone(WAITING)
     // Se aprobó una cosa concreta: si ahora es más delicada, o el mensaje es otro, no vale.
     if (again.level > verdict.level) return StepResult.NotDone("La pantalla cambió antes de actuar.")
     if (send != null) {
@@ -141,6 +141,6 @@ class Steps(
     screen.elements.filter { it.role == Role.FIELD }.map { it.label to it.value }
 
   private companion object {
-    const val TOOK_CONTROL = "La persona tomó el control del teléfono."
+    const val WAITING = "La persona está usando el teléfono."
   }
 }

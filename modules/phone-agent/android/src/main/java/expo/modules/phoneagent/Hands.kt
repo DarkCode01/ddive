@@ -7,7 +7,6 @@ import android.graphics.Path
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -19,13 +18,10 @@ import java.util.concurrent.TimeUnit
 class Hands(
   private val service: AccessibilityService,
   private val frontPackage: () -> String?,
-  private val stopped: () -> Boolean
+  private val stopped: () -> Boolean,
+  /** Rodea cada gesto, que empieza en ese punto, para que no choque con la barra ni parezca un toque tuyo. */
+  private val around: (x: Int, y: Int, gesture: () -> String?) -> String?
 ) {
-  /** Hasta cuándo un toque en la pantalla puede ser nuestro y no tuyo. En tiempo de SystemClock. */
-  @Volatile
-  var touchingUntil = 0L
-    private set
-
   /** null si salió bien; si no, por qué no se pudo. */
   fun perform(action: Action, snapshot: ScreenReader.Snapshot?): String? = when (action) {
     is Action.Tap -> withNode(snapshot, action.id) { tap(it, snapshot?.screen?.find(action.id)?.bounds) }
@@ -64,7 +60,7 @@ class Hands(
 
   private fun tapAt(x: Int, y: Int): String? {
     val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-    return gesture(path, durationMs = 60)
+    return around(x, y) { gesture(path, durationMs = 60) }
   }
 
   private fun type(node: AccessibilityNodeInfo, text: String): String? {
@@ -102,7 +98,7 @@ class Hands(
       lineTo(x, if (action.forward) high else low)
     }
     // Despacio, para que se vea y la lista no salga disparada.
-    return gesture(path, durationMs = 450)
+    return around(x.toInt(), (if (action.forward) low else high).toInt()) { gesture(path, durationMs = 450) }
   }
 
   private fun open(app: App): String? {
@@ -147,11 +143,9 @@ class Hands(
     }
     val stroke = GestureDescription.StrokeDescription(path, 0, durationMs)
     val description = GestureDescription.Builder().addStroke(stroke).build()
-    touchingUntil = SystemClock.uptimeMillis() + durationMs + 2000
     val sent = service.dispatchGesture(description, callback, Handler(Looper.getMainLooper()))
     if (!sent) return "Android no aceptó el gesto."
     finished.await(2, TimeUnit.SECONDS)
-    touchingUntil = SystemClock.uptimeMillis() + 500
     return if (completed) null else "El gesto se interrumpió."
   }
 }

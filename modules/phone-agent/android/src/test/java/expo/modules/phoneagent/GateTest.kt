@@ -72,6 +72,16 @@ class GateTest {
   }
 
   @Test
+  fun `abrir una fila no es publicar ni llamar, pero su botón sí`() {
+    val row = Element(1, Role.ITEM, "Receta de pan", spot, viewId = "post_title")
+    assertEquals(Verdict.Allow, tap(row))
+    assertTrue(tap(row.copy(viewId = "call_button")) is Verdict.Confirm)
+    assertTrue(tap(row.copy(viewId = "post_delete")) is Verdict.Confirm)
+    assertTrue(tap(row.copy(label = "Publicar")) is Verdict.Confirm)
+    assertTrue(tap(button("Listo", viewId = "post")) is Verdict.Confirm)
+  }
+
+  @Test
   fun `nunca paga ni compra`() {
     listOf("Pagar", "Comprar ahora", "Buy now", "Transferir", "Suscribirme").forEach {
       assertTrue(it, tap(button(it)) is Verdict.Deny)

@@ -47,9 +47,10 @@ Usa el mismo modelo, los mismos frenos y los mismos topes que la pantalla **Tare
 
 ## Mientras trabaja
 
-- **Corregirlo:** toca la barra de arriba, escribe o dicta el cambio y toca **Decirle**. Sigue la misma tarea con lo nuevo.
-- **Tomar el control:** toca la pantalla y se pausa. **Seguir** se lo devuelve, y entonces vuelve a mirar antes de actuar. Se apaga en **Ajustes > Cómo trabaja**.
-- **Velocidad y preferencias:** también en **Cómo trabaja**. Lo que escribas en preferencias va con cada tarea.
+- **Corregirlo:** toca la barra de arriba, escribe o dicta el cambio y toca **Decirle**. Espera mientras la tarjeta está abierta, y al cerrarla sigue solo.
+- **Tocar la pantalla:** te cede el paso unos 2 segundos desde tu último toque, vuelve a mirar y sigue solo.
+- **Pararlo:** toca **Parar**.
+- **Velocidad y preferencias:** en **Ajustes > Cómo trabaja**. Lo que escribas en preferencias va con cada tarea.
 
 Después de cada paso, Ddive compara la pantalla de antes con la de ahora y le cuenta al modelo qué cambió. Si un paso no cambia nada dos veces, ya no lo repite, y si pasan varios turnos sin nada nuevo, termina y lo dice.
 
@@ -79,7 +80,7 @@ Están en `Gate.kt`, en código. El modelo no los ve ni los puede cambiar.
 - **Cada vez:** enviar algo que no dictaste, borrar, publicar, llamar, instalar y aceptar condiciones.
 - **Nunca:** pagos y compras, contraseñas, tarjetas y códigos, bancos, gestores de claves, los ajustes de Android y los permisos.
 
-**Mensajes:** si dijiste a quién y qué texto, y el chat abierto tiene ese nombre, solo se muestra 4 segundos antes de salir. Toca **No enviar** o la pantalla para pararlo. Ddive compara el nombre y el texto con tus palabras, no con lo que diga el modelo ni la pantalla. Un mensaje que ya salió no se manda otra vez, y si no está claro si salió, te pregunta.
+**Mensajes:** si dijiste a quién y qué texto, y el chat abierto tiene ese nombre, solo se muestra 4 segundos antes de salir. Toca **No enviar** para pararlo, o cualquier otra parte de la pantalla para detener la cuenta y decidir con calma. Ddive compara el nombre y el texto con tus palabras, no con lo que diga el modelo ni la pantalla. Un mensaje que ya salió no se manda otra vez, y si no está claro si salió, te pregunta.
 
 Deciden por el nombre de los botones, así que no son infalibles: una app puede llamar «Listo» a su botón de enviar. Marca solo apps donde un toque de más no te haga daño.
 
@@ -102,6 +103,7 @@ En cada paso se manda a OpenRouter la tarea, lo que ya se hizo y el texto que se
   - `Voice.kt`, `Speech.kt` y `Camera.kt`: dictar, hablar y tomar capturas.
   - `Launcher.kt`: el botón flotante, y la tarjeta para dar o corregir una tarea.
   - `Gate.kt`, `Approvals.kt` y `Steps.kt`: los frenos, tus permisos y el paso completo.
+  - `Control.kt`: Parar, y cuándo te cede el paso.
   - `Progress.kt`: qué cambió después de cada paso, y cuándo está dando vueltas.
   - `Overlay.kt`, `Pointer.kt` y `Pieces.kt`: la barra, las preguntas, el puntero y sus colores.
   - `Action.kt` y `Hands.kt`: las acciones y cómo se hacen.

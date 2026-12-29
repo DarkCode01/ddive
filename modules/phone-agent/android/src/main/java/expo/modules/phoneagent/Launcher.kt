@@ -34,6 +34,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
   private val listener = Listener(service)
   private var bubble: View? = null
   private var panel: View? = null
+  private var panelOnClosed: (() -> Unit)? = null
   /** Si el botón debe estar a la vista cuando no hay una tarjeta abierta. */
   private var wanted = false
 
@@ -122,12 +123,27 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     }
   }
 
-  /** Abre la tarjeta para cambiar algo de la tarea en curso. */
-  fun steer(onChange: (String) -> Unit) {
-    main.post { openPanel(Question("¿Qué cambio?", "Mejor mándaselo a Luis", "Decirle", onChange)) }
+  /** Abre la tarjeta para cambiar algo de la tarea en curso. `onClosed` se llama siempre, se cierre como se cierre. */
+  fun steer(onChange: (String) -> Unit, onClosed: () -> Unit) {
+    main.post {
+      closePanel()
+      openPanel(Question("¿Qué cambio?", "Mejor mándaselo a Luis", "Decirle", onChange, onClosed))
+    }
   }
 
-  private class Question(val title: String, val hint: String, val button: String, val submit: (String) -> Unit)
+  /** Quita la tarjeta de cambiar algo, si está abierta. */
+  fun stopSteering() {
+    main.post { if (panelOnClosed != null) backToBubble() }
+  }
+
+  private class Question(
+    val title: String,
+    val hint: String,
+    val button: String,
+    val submit: (String) -> Unit,
+    /** Solo la tiene la tarjeta de cambiar algo. */
+    val onClosed: (() -> Unit)? = null
+  )
 
   private val newTask = Question("¿Qué hago?", "Pon una alarma para mañana a las 7", "Empezar", onStart)
 
@@ -176,11 +192,13 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     val width = service.resources.displayMetrics.widthPixels - pieces.dp(24)
     val params = params(width, LayoutParams.WRAP_CONTENT, LayoutParams.FLAG_NOT_TOUCH_MODAL)
     params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-    params.y = pieces.dp(40)
+    // Al cambiar algo, debajo de la barra: así Parar sigue a la vista.
+    params.y = pieces.dp(if (question.onClosed == null) 40 else 116)
     params.softInputMode = LayoutParams.SOFT_INPUT_ADJUST_NOTHING
     windows.addView(column, params)
     pieces.appear(column, fromY = -12)
     panel = column
+    panelOnClosed = question.onClosed
   }
 
   private fun submit(question: Question, words: String, tell: (String?) -> Unit) {
@@ -220,6 +238,9 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     listener.cancel()
     panel?.let(pieces::remove)
     panel = null
+    val onClosed = panelOnClosed
+    panelOnClosed = null
+    onClosed?.invoke()
   }
 
   private fun params(width: Int, height: Int, flags: Int) = LayoutParams(

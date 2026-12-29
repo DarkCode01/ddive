@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
-import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
 
 /**
@@ -18,7 +17,7 @@ import kotlin.concurrent.thread
 class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   // `by lazy` crea el valor la primera vez que se usa.
   private val reader by lazy { ScreenReader(this) }
-  private val hands by lazy { Hands(this, frontPackage = { reader.frontPackage() }, stopped = { stopped }) }
+  private val hands by lazy { Hands(this, frontPackage = { reader.frontPackage() }, stopped = { stopped }, around = ::ownGesture) }
 
   private val camera by lazy { Camera(this) }
   private val speaker = lazy { Speaker(this) }
@@ -41,27 +40,18 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   // La última lectura: los números de una acción se refieren a ella.
   private var snapshot: ScreenReader.Snapshot? = null
 
-  @Volatile
-  override var stopped = false
-    private set
-
-  @Volatile
-  override var paused = false
-    private set
-
-  private val corrections = ConcurrentLinkedQueue<String>()
+  private val control = Control(SystemClock::uptimeMillis)
+  override val stopped: Boolean get() = control.stopped
+  override val paused: Boolean get() = control.paused
+  override fun takeCorrections(): List<String> = control.takeCorrections()
 
   @Volatile
   private var brain: OpenRouter? = null
 
-  // Los de la tarea en curso.
+  // La de la tarea en curso.
   @Volatile
   private var speed = Speed.NORMAL
 
-  @Volatile
-  private var pauseOnTouch = false
-
-  // `@Volatile` hace que todos los hilos vean el último valor.
   @Volatile
   private var lastChange = 0L
 
@@ -99,9 +89,7 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
 
   /** Empieza un trabajo: aparece la barra con el botón Parar. */
   fun begin(status: String) {
-    stopped = false
-    paused = false
-    corrections.clear()
+    control.begin()
     busy = true
     refreshButton()
     overlay.showStatus(status)
@@ -127,39 +115,28 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
 
   override fun onStop() = stop()
 
-  override fun onResume() {
-    if (!paused || brain == null) return
-    overlay.showStatus("Sigo donde iba")
-    paused = false
-  }
-
-  /** Tocaste la barra: se detiene mientras escribes o dictas el cambio. */
+  /** Tocaste la barra: espera mientras escribes o dictas el cambio, y al cerrar la tarjeta sigue solo. */
   override fun onSteer() {
-    if (brain == null) return
-    pause()
-    launcher.steer { change ->
-      if (brain == null) throw IllegalStateException("La tarea ya terminó.")
-      corrections += change
-      onResume()
+    if (brain == null || !control.openCorrection()) return
+    overlay.showStatus("Te espero")
+    launcher.steer(onChange = control::correct) {
+      control.closeCorrection()
+      if (brain != null && !stopped) overlay.showStatus("Sigo")
     }
   }
 
-  /** Si tocas la pantalla, el control es tuyo hasta que digas que siga. */
+  /** Si tocas la pantalla te cede el paso un momento, y después vuelve a mirar y sigue. */
   override fun onScreenTouched() {
-    if (pauseOnTouch && brain != null && SystemClock.uptimeMillis() > hands.touchingUntil) pause()
+    if (brain != null && control.touched()) overlay.showStatus("Sigo en un momento")
   }
 
-  private fun pause() {
-    if (stopped) return
-    paused = true
-    overlay.showPaused()
-  }
-
-  override fun takeCorrections(): List<String> = generateSequence { corrections.poll() }.toList()
+  private fun ownGesture(x: Int, y: Int, gesture: () -> String?): String? =
+    control.asOwn { overlay.underBar(x, y, gesture) }
 
   /** Lo llama el botón Parar. El hilo que trabaja lo ve antes de su próximo paso. */
   fun stop() {
-    stopped = true
+    control.stop()
+    launcher.stopSteering()
     // La llamada en curso se corta en otro hilo: Android no deja usar la red desde el principal.
     brain?.let { thread { it.cancel() } }
   }
@@ -171,7 +148,6 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
     if (!Runs.start(request.task, request.model)) throw IllegalStateException("Ya hay una tarea en curso.")
     begin("Empezando")
     speed = request.speed
-    pauseOnTouch = request.pauseOnTouch
     thread(name = "agente") {
       val outcome = try {
         val allowed = Store(this).allowedPackages

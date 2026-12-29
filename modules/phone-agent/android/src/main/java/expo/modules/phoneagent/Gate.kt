@@ -86,13 +86,23 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
     val target = screen.find(action.id) ?: return Verdict.Deny("ese elemento no existe")
     if (hasWord(target, MONEY)) return Verdict.Deny("parece un pago o una compra")
     if (hasWord(target, SEND)) return Verdict.Confirm("envía el mensaje", Risk.SEND)
-    if (hasWord(target, LASTING) && !(screen.hasKeypad && hasWord(target, ERASE))) {
+    if (isLasting(target) && !(screen.hasKeypad && hasWord(target, ERASE))) {
       return Verdict.Confirm("puede borrar, publicar, llamar o aceptar algo")
     }
     if (hasWord(target, YES) && isRiskyDialog(screen)) return Verdict.Confirm("confirma lo que dice este aviso")
     if (hasWord(target, UNSURE)) return Verdict.Ask("no sé con certeza qué hace")
     if (target.label.isEmpty() && target.role != Role.FIELD) return checkNameless(screen)
     return Verdict.Allow
+  }
+
+  /**
+   * Una fila de una lista se puede llamar por dentro "post_title" o "call_row" solo porque eso es lo que muestra,
+   * y abrirla no publica ni llama. Si se llama botón, o lo dice su texto, sí cuenta.
+   */
+  private fun isLasting(target: Element): Boolean {
+    val inside = wordsOf(target.viewId)
+    val isRow = target.role == Role.ITEM && target.label.isNotEmpty() && inside.none { it in BUTTON_NAMES }
+    return hasWord(if (isRow) target.copy(viewId = inside.filter { it !in ROW_NAMES }.joinToString("_")) else target, LASTING)
   }
 
   // Muchas apps no le ponen nombre a su botón de enviar. Si hay algo escrito, podría ser ese.
@@ -205,6 +215,9 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
       "bloquear", "block", "instalar", "install", "acepto", "agree", "permitir", "allow", "autorizar", "authorize",
       "firmar", "sign", "reservar", "book", "unirse", "join", "logout", "signout", "cerrarsesion"
     )
+
+    private val ROW_NAMES = setOf("post", "comment", "call", "tweet", "block", "book")
+    private val BUTTON_NAMES = setOf("button", "btn", "fab", "action", "icon", "menu")
 
     /** Casi siempre inofensivo, pero depende de la app. */
     private val UNSURE = setOf(

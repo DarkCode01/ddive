@@ -23,9 +23,7 @@ data class TaskRequest(
   val language: Language,
   /** Cómo te gusta que trabaje, en tus palabras. */
   val preferences: String,
-  val speed: Speed,
-  /** Se detiene si tocas la pantalla. */
-  val pauseOnTouch: Boolean
+  val speed: Speed
 ) {
   companion object {
     /** `model` y `options` son el JSON que guarda la pantalla de Ajustes. null si nunca se guardaron. */
@@ -40,8 +38,7 @@ data class TaskRequest(
         speak = wanted.optBoolean("speak"),
         language = languageOf(wanted.optString("language")),
         preferences = wanted.optString("preferences").trim().take(1000),
-        speed = Speed.entries.firstOrNull { it.code == wanted.optString("speed") } ?: Speed.NORMAL,
-        pauseOnTouch = wanted.optBoolean("pauseOnTouch", true)
+        speed = Speed.entries.firstOrNull { it.code == wanted.optString("speed") } ?: Speed.NORMAL
       )
     }
   }
