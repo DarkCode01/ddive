@@ -40,7 +40,7 @@ export function SettingsPage({ open, onBack, updates }: PageProps) {
         <AllowedApps onAdd={() => open('apps')} />
       </View>
       <View>
-        <LinkRow label="Modelo" value={model.name} onPress={() => open('model')} />
+        <LinkRow label="Modelo" value={model.name.replace(/^[^:]+: /, '')} onPress={() => open('model')} />
         <LinkRow label="Voz" value={titleOf(LANGUAGES, options.language)} onPress={() => open('voice')} />
         <LinkRow label="Velocidad" value={titleOf(SPEEDS, options.speed)} onPress={() => open('speed')} />
         <LinkRow label="Botón flotante" value={buttonOn ? 'Activo' : 'Apagado'} onPress={() => open('button')} />

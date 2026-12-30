@@ -109,6 +109,29 @@ fun Action.describe(screen: Screen?): String {
   }
 }
 
+/** Lo mismo en la barra, mientras lo hace: corto y en primera persona. */
+fun Action.saying(screen: Screen?): String {
+  val label = targetId?.let { screen?.find(it)?.label }.orEmpty()
+  return when (this) {
+    is Action.Tap -> when {
+      label.isEmpty() -> "Toco un botón"
+      Gate.sends(label) -> "Envío el mensaje"
+      else -> "Toco “$label”"
+    }
+    is Action.Type -> "Escribo el texto"
+    Action.PressEnter -> "Presiono Enter"
+    is Action.Scroll -> if (forward) "Bajo un poco" else "Subo un poco"
+    Action.Back -> "Vuelvo atrás"
+    Action.Home -> "Voy al inicio"
+    is Action.OpenApp -> "Abro ${app.label}"
+    is Action.Wait -> "Espero un momento"
+    is Action.AskUser -> "Te pregunto algo"
+    Action.Look -> "Miro la pantalla"
+    is Action.TapAt -> "Toco “${what.ifEmpty { "un punto" }}”"
+    is Action.Done -> "Termino"
+  }
+}
+
 /** El número del elemento que toca la acción, si toca alguno. */
 val Action.targetId: Int?
   get() = when (this) {

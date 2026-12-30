@@ -189,7 +189,7 @@ class AgentLoop(
       is Action.AskUser -> askUser(action, signature)
       Action.Look -> look(visible)
       else -> {
-        announce(what)
+        announce(action.saying(visible))
         act(action, what, screen)
       }
     }

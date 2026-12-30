@@ -72,8 +72,14 @@ def app() -> None:
 
 
 def chat() -> None:
-    shell(f"am start -n {APP}/expo.modules.phoneagent.FakeChat")
+    shell(f"am start --activity-clear-task --activity-new-task -n {APP}/expo.modules.phoneagent.FakeChat")
     time.sleep(1.5)
+
+
+def touch(x: float, y: float) -> None:
+    """Un toque de verdad, en las medidas de los dibujos: 390 por 844."""
+    shell(f"input tap {round(x * 3)} {round(y * 3)}")
+    time.sleep(0.8)
 
 
 def service(on: bool) -> None:
@@ -111,32 +117,36 @@ def overlays(mode: str) -> None:
     photo(f"{mode}-boton")
     do("tap", "Dar una tarea a Ddive")
     photo(f"{mode}-hablar")
-    do("tap", "o escríbelo aquí")
+    touch(195, 726)  # o escríbelo aquí
     photo(f"{mode}-escribir-encima", wait=2.5)
+    shell("input keyevent BACK")  # Cierra el teclado.
+    time.sleep(1)
     shell("input keyevent BACK")
-    time.sleep(0.5)
-    do("tap", "Cerrar")
+    time.sleep(1)
+    photo(f"{mode}-cerrado")
     do("set", "false", name="ui.button")
     do("button")
 
     do("bar", "Escribo el mensaje")
     do("read")
     photo(f"{mode}-barra")
+    touch(100, 798)  # El campo del chat: abre el teclado.
+    do("read")
+    photo(f"{mode}-barra-teclado", wait=2)
+    shell("input keyevent BACK")
+    time.sleep(1)
     do("steer")
     photo(f"{mode}-corregir")
-    do("tap", "Seguir igual")
-    time.sleep(0.5)
+    touch(195, 784)  # Seguir igual
     do("review")
     photo(f"{mode}-mensaje", wait=1.0)
     time.sleep(5)
     do("confirm", 'Tocar "Eliminar"')
     photo(f"{mode}-borrar")
-    do("tap", "No, déjalo")
-    time.sleep(0.8)
+    touch(112, 750)  # No, déjalo
     do("permission", 'Tocar "Compartir"')
     photo(f"{mode}-permiso")
-    do("tap", "No")
-    time.sleep(0.8)
+    touch(195, 750)  # No
     do("end")
     do("good", "Le escribí a Ana que llegas en 10 minutos.")
     photo(f"{mode}-listo")
@@ -148,11 +158,15 @@ def overlays(mode: str) -> None:
 def task() -> None:
     """Una tarea entera. El registro dice cuántas veces la barra tapó algo y cuántos mensajes salieron."""
     restart()
-    chat()
-    do("task")
-    for index in range(9):
-        photo(f"tarea-{index}", wait=0.9)
-    time.sleep(6)
+    for name in ("tarea", "tarea-teclado"):
+        chat()
+        if name == "tarea-teclado":
+            touch(100, 798)
+            time.sleep(1)
+        do("task")
+        for index in range(9):
+            photo(f"{name}-{index}", wait=0.9)
+        time.sleep(6)
 
 
 def main() -> None:
