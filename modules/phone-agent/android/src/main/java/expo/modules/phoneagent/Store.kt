@@ -1,6 +1,7 @@
 package expo.modules.phoneagent
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Guarda cosas pequeñas en el teléfono, como `localStorage`. Se borra al desinstalar. */
@@ -26,7 +27,23 @@ class Store(context: Context) {
   /** Si quieres el botón flotante. Lo guarda la pantalla de Ajustes. */
   val buttonOn: Boolean get() = get("ui.button") == "true"
 
+  /** Claro u oscuro, si lo elegiste en Ajustes. null si sigue al teléfono. */
+  val night: Boolean?
+    get() = when (get("ui.theme")) {
+      "\"dark\"" -> true
+      "\"light\"" -> false
+      else -> null
+    }
+
+  /** Pone la tarea de primera entre las últimas que pediste, para repetirlas con un toque. */
+  fun remember(task: String) {
+    val saved = JSONArray(get(RECENT) ?: "[]")
+    val tasks = listOf(task) + (0 until saved.length()).map(saved::getString).filter { it != task }
+    set(RECENT, JSONArray(tasks.take(3)).toString())
+  }
+
   private companion object {
+    const val RECENT = "ui.recent"
     const val ALLOWED = "allowed_packages"
   }
 }

@@ -1,0 +1,14 @@
+<!-- Solo entra en el APK de prueba que hace .github/workflows/pantallas.yml, nunca en el que se instala. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <activity
+      android:name="expo.modules.phoneagent.FakeChat"
+      android:exported="true"
+      android:label="Chat"
+      android:launchMode="singleTask"
+      android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+    <receiver
+      android:name="expo.modules.phoneagent.Showcase"
+      android:exported="true" />
+  </application>
+</manifest>

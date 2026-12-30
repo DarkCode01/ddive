@@ -157,6 +157,13 @@ class Gate(private val ownPackage: String, private val allowed: Set<String>) {
       return (wordsOf(app.packageName) + wordsOf(app.label)).any { it in FORBIDDEN_WORDS }
     }
 
+    /** Si ese texto habla de borrar. Solo sirve para elegir las palabras de la pregunta. */
+    fun erases(text: String): Boolean = wordsOf(text).any { it in ERASE }
+
+    /** Si un botón se llama "Enviar" o "Enviar mensaje", pero no "Enviar formulario". */
+    fun sends(text: String): Boolean =
+      wordsOf(text).let { words -> words.any { it in SEND } && words.all { it in SEND || it in setOf("mensaje", "message", "sms") } }
+
     /** Separa "btnSend_now" o "Enviar ahora" en palabras en minúsculas y sin acentos. */
     fun wordsOf(text: String): List<String> =
       plain(text.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2"))

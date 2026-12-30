@@ -1,0 +1,75 @@
+name: Pantallas
+
+# Fotografía cada pantalla en un emulador y corre una tarea con un modelo de mentira.
+# Se corre a mano desde Actions, o al subir una rama que empiece por "prueba-". No publica nada.
+on:
+  push:
+    branches: ['prueba-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pantallas
+  cancel-in-progress: true
+
+jobs:
+  pantallas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+
+      - name: Compilar con el escaparate
+        working-directory: android
+        run: >
+          ./gradlew :phone-agent:testDebugUnitTest :app:assembleRelease --continue
+          -Pescaparate -PreactNativeArchitectures=x86_64
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Preparar el emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          # avdmanager y emulator no siempre buscan en la misma carpeta.
+          export ANDROID_AVD_HOME="$HOME/.android/avd" && mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          (yes || true) | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd --force --name ddive --package "$image" --device pixel_6
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          python3 -m pip install --quiet --user --break-system-packages pillow
+
+      - name: Fotografiar
+        timeout-minutes: 25
+        run: |
+          trap 'tail -30 emulador.txt' ERR
+          nohup emulator -avd ddive -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulador.txt 2>&1 &
+          timeout 90 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          python3 scripts/pantallas.py android/app/build/outputs/apk/release/app-release.apk
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pantallas
+          path: pantallas/
+          retention-days: 7

@@ -60,6 +60,8 @@ declare class PhoneAgentModule extends NativeModule<Events> {
   readScreen(delaySeconds: number): Promise<string>;
   /** Las apps con ícono, sin contar esta. */
   listApps(): Promise<InstalledApp[]>;
+  /** El ícono de una app, como imagen en texto. null si ya no está instalada. */
+  getAppIcon(packageName: string): Promise<string | null>;
   /** Los paquetes de las apps que el agente puede leer y tocar. */
   getAllowedApps(): string[];
   setAllowedApps(packages: string[]): void;
@@ -79,8 +81,9 @@ declare class PhoneAgentModule extends NativeModule<Events> {
   /**
    * Empieza una tarea con el modelo y las opciones guardadas en Ajustes.
    * Falla si falta la llave o el permiso, o si ya hay otra en curso.
+   * Con `remember` queda entre las últimas, que Kotlin guarda en `recent`.
    */
-  startTask(task: string): void;
+  startTask(task: string, remember: boolean): void;
   /** Muestra u oculta el botón flotante según el ajuste guardado. */
   refreshButton(): void;
   stopTask(): void;

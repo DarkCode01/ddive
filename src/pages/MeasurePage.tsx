@@ -3,11 +3,12 @@ import { StyleSheet, View } from 'react-native';
 
 import tasks from '../../evals/tasks.json';
 import PhoneAgent, { type Run } from '../../modules/phone-agent';
+import type { PageProps } from '../App';
 import { type Model, useChosenModel } from '../models';
 import { costText, useRun } from '../runs';
 import { useHasKey, useStored } from '../storage';
 import { useTheme } from '../theme';
-import { Body, Button, ErrorText, messageOf, Note, Section, Title } from '../ui';
+import { Button, ErrorText, messageOf, Note, Page, Section, Txt } from '../ui';
 
 type Result = {
   taskId: string;
@@ -25,23 +26,26 @@ type Result = {
 type Current = { runId: number; taskId: string; model: Model };
 
 /** Corre las mismas 10 tareas con cada modelo y compara. */
-export function MeasureScreen() {
+export function MeasurePage({ onBack }: PageProps) {
   const [results, setResults] = useStored<Result[]>('measurements', []);
-  const [current, setCurrent] = useState<Current | null>(null);
+  // Se guarda porque la página se cierra si sales de ella mientras corre la prueba.
+  const [saved, setCurrent] = useStored<Current | null>('measuring', null);
   const [error, setError] = useState<string | null>(null);
   const [model] = useChosenModel();
   const hasKey = useHasKey();
   const run = useRun();
+  // Si ya corrió otra tarea, esa prueba no se puede calificar.
+  const current = saved !== null && saved.runId === run?.id ? saved : null;
 
   const doneIds = new Set(results.filter((result) => result.modelId === model.id).map((result) => result.taskId));
   const next = tasks.find((task) => !doneIds.has(task.id));
   const currentTask = tasks.find((task) => task.id === current?.taskId);
-  const currentRun = run !== null && run.id === current?.runId ? run : null;
+  const currentRun = current === null ? null : run;
 
   function start(task: (typeof tasks)[number]) {
     setError(null);
     try {
-      PhoneAgent.startTask(task.task);
+      PhoneAgent.startTask(task.task, false);
       const started = JSON.parse(PhoneAgent.getRun() ?? 'null') as Run | null;
       if (started) setCurrent({ runId: started.id, taskId: task.id, model });
     } catch (caught) {
@@ -66,15 +70,15 @@ export function MeasureScreen() {
   }
 
   return (
-    <>
+    <Page title="Comparar modelos" onBack={onBack}>
       <Section title={`${model.name}: ${doneIds.size} de ${tasks.length}`}>
         {current && currentTask ? (
           <>
-            <Body>{currentTask.task}</Body>
+            <Txt>{currentTask.task}</Txt>
             {currentRun?.outcome ? (
               <>
                 <Note>Dijo: {currentRun.outcome.message}</Note>
-                <Body>¿Lo logró? {currentTask.check}</Body>
+                <Txt>¿Lo logró? {currentTask.check}</Txt>
                 <Button kind="primary" title="Sí" onPress={() => record(true)} />
                 <Button title="No" onPress={() => record(false)} />
                 <Button title="Descartar esta prueba" onPress={() => setCurrent(null)} />
@@ -85,9 +89,9 @@ export function MeasureScreen() {
           </>
         ) : next ? (
           <>
-            <Body>
+            <Txt>
               {next.app}: {next.task}
-            </Body>
+            </Txt>
             <Button kind="primary" title="Correr esta tarea" disabled={!hasKey || run?.running === true} onPress={() => start(next)} />
             <Note>
               Marca antes las apps de Reloj, Calculadora, Notas y Maps en Ajustes. Al terminar, vuelve aquí y di si lo
@@ -95,9 +99,9 @@ export function MeasureScreen() {
             </Note>
           </>
         ) : (
-          <Body>
+          <Txt>
             Este modelo ya corrió todas. Elige otro en Ajustes, y borra antes la alarma y las notas que creó este.
-          </Body>
+          </Txt>
         )}
         <ErrorText>{error}</ErrorText>
       </Section>
@@ -108,7 +112,7 @@ export function MeasureScreen() {
           clearTitle={doneIds.size > 0 ? `Borrar los resultados de ${model.name}` : null}
         />
       )}
-    </>
+    </Page>
   );
 }
 
@@ -137,13 +141,15 @@ function ResultsSection({ results, onClear, clearTitle }: ResultsSectionProps) {
       {rows.map((row) => (
         <View key={row.modelId} style={local.row}>
           <View style={local.line}>
-            <Title style={local.name}>{row.name}</Title>
-            <Title style={local.score}>
+            <Txt weight="bold" style={local.name}>
+              {row.name}
+            </Txt>
+            <Txt weight="bold" style={local.score}>
               {row.successes} de {row.total}
-            </Title>
+            </Txt>
           </View>
           <View style={[local.track, { backgroundColor: theme.soft }]}>
-            <View style={{ flex: row.successes, backgroundColor: theme.good }} />
+            <View style={{ flex: row.successes, backgroundColor: theme.sea }} />
             <View style={{ flex: row.total - row.successes }} />
           </View>
           <Note>
@@ -161,7 +167,7 @@ function ResultsSection({ results, onClear, clearTitle }: ResultsSectionProps) {
 const local = StyleSheet.create({
   row: { gap: 6 },
   line: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
-  name: { flexShrink: 1, fontSize: 16 },
-  score: { fontSize: 16, fontVariant: ['tabular-nums'] },
+  name: { flexShrink: 1 },
+  score: { fontVariant: ['tabular-nums'] },
   track: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden' },
 });

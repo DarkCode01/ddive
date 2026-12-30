@@ -27,4 +27,16 @@ class ActionTest {
     assertThrows(BadAction::class.java) { parse("open_app", """{"name": "Banco"}""") }
     assertThrows(BadAction::class.java) { parse("format_phone") }
   }
+
+  @Test
+  fun `la barra dice cada paso corto y en primera persona`() {
+    val anywhere = Bounds(0, 0, 10, 10)
+    val names = listOf("Enviar", "Cronómetro", "Enviar formulario")
+    val screen = Screen("a", "A", names.mapIndexed { index, name -> Element(index + 1, Role.BUTTON, name, anywhere) })
+    assertEquals("Envío el mensaje", Action.Tap(1).saying(screen))
+    assertEquals("Toco “Cronómetro”", Action.Tap(2).saying(screen))
+    assertEquals("Toco “Enviar formulario”", Action.Tap(3).saying(screen))
+    assertEquals("Toco un botón", Action.Tap(9).saying(screen))
+    assertEquals("Escribo el texto", Action.Type(2, "hola").saying(screen))
+  }
 }
