@@ -60,6 +60,8 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
   @Volatile
   private var lastChange = 0L
 
+  private var watching = false
+
   override fun onServiceConnected() {
     instance = this
     val changes = IntentFilter().apply {
@@ -68,12 +70,15 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
       addAction(Intent.ACTION_USER_PRESENT)
     }
     registerReceiver(screenWatcher, changes)
+    watching = true
     refreshButton()
   }
 
   override fun onUnbind(intent: Intent?): Boolean {
     instance = null
-    unregisterReceiver(screenWatcher)
+    // Android puede soltar el servicio antes de terminar de conectarlo.
+    if (watching) unregisterReceiver(screenWatcher)
+    watching = false
     stop()
     end()
     return super.onUnbind(intent)

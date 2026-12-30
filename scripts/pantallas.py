@@ -57,9 +57,16 @@ def photo(name: str, wait: float = 1.2) -> None:
     sys.stdout.flush()
 
 
-def app() -> None:
+def restart() -> None:
+    """Cerrar la app a la fuerza le quita el permiso, y Android tarda un momento en hacerlo."""
     shell(f"am force-stop {APP}")
+    time.sleep(2)
+    service(on=False)
     service(on=True)
+
+
+def app() -> None:
+    restart()
     shell(f"monkey -p {APP} -c android.intent.category.LAUNCHER 1")
     time.sleep(5)
 
@@ -140,8 +147,7 @@ def overlays(mode: str) -> None:
 
 def task() -> None:
     """Una tarea entera. El registro dice cuántas veces la barra tapó algo y cuántos mensajes salieron."""
-    shell(f"am force-stop {APP}")
-    service(on=True)
+    restart()
     chat()
     do("task")
     for index in range(9):

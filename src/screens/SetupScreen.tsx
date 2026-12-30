@@ -144,7 +144,7 @@ function AppsStep({ progress, onDone }: StepProps) {
   return (
     <Layout
       title="¿Qué apps puedo usar?"
-      text="Empieza con una o dos. Lo que se vea en ellas se le manda al modelo, así que deja fuera las que tengan cosas privadas."
+      text="Lo que se vea en ellas se le manda al modelo. Deja fuera las que tengan cosas privadas."
       above={<AppPicker />}
     >
       {progress}
