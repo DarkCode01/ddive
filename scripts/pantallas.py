@@ -72,7 +72,7 @@ def app() -> None:
 
 
 def chat() -> None:
-    shell(f"am start --activity-clear-task --activity-new-task -n {APP}/expo.modules.phoneagent.FakeChat")
+    shell(f"am start -f 0x10008000 -n {APP}/expo.modules.phoneagent.FakeChat")
     time.sleep(1.5)
 
 
@@ -123,7 +123,11 @@ def overlays(mode: str) -> None:
     time.sleep(1)
     shell("input keyevent BACK")
     time.sleep(1)
-    photo(f"{mode}-cerrado")
+    chat()
+    touch(100, 798)  # El campo del chat: abre el teclado.
+    photo(f"{mode}-boton-teclado", wait=2)
+    shell("input keyevent BACK")
+    time.sleep(1)
     do("set", "false", name="ui.button")
     do("button")
 

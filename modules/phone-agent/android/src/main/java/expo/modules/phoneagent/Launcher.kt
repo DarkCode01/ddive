@@ -65,8 +65,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     val edge = pieces.dp(MARGIN)
     val right = pieces.screenWidth - size - edge
     params.x = if ((saved.getOrNull(0) ?: right) < right / 2) edge else right
-    // Al principio va abajo, a mano del pulgar y sin tapar lo que se escribe.
-    params.y = (saved.getOrNull(1) ?: (pieces.edges().bottom - size - pieces.dp(84))).coerceIn(lanes(size))
+    params.y = bubbleTop()
     view.setOnClickListener { openPanel(newTask) }
     dragWith(view, params)
     windows.addView(view, params)
@@ -75,6 +74,15 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     view.scaleY = 0.5f
     view.alpha = 0f
     view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator(2f))
+  }
+
+  /** A qué altura va el botón: donde lo dejaste, o más arriba si ahí está el teclado. */
+  private fun bubbleTop(): Int {
+    val size = pieces.dp(SIZE)
+    // Al principio va abajo, a mano del pulgar y sin tapar lo que se escribe.
+    val room = size + pieces.dp(84)
+    val home = store.get(POSITION)?.split(",")?.getOrNull(1)?.toIntOrNull() ?: (pieces.edges().bottom - room)
+    return minOf(home, keyboardTop?.let { it - room } ?: home).coerceIn(lanes(size))
   }
 
   /** Las alturas en que puede quedar el botón, sin meterse bajo las barras de Android. */
@@ -153,6 +161,7 @@ class Launcher(private val service: AccessibilityService, private val onStart: (
     main.post {
       if (top == keyboardTop) return@post
       keyboardTop = top
+      bubble?.let { pieces.slide(it, it.layoutParams as LayoutParams, bubbleTop()) }
       val view = panel ?: return@post
       val params = view.layoutParams as? LayoutParams ?: return@post
       panelMove?.cancel()

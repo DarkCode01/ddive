@@ -107,6 +107,9 @@ class AgentService : AccessibilityService(), Phone, Human, Overlay.Events {
     control.begin()
     busy = true
     refreshButton()
+    // Con el teclado ya abierto, la barra tiene que aparecer encima de él.
+    writingRow = emptyList()
+    overlay.arrange(room())
     overlay.showStatus(status)
   }
 
